@@ -1,0 +1,56 @@
+# Mosaic and Edgecode Signal
+
+Draft · v0.1 · [Mosaic specification](spec.md)
+
+An engineer should be able to start with a single Signal occurrence, identify the exact host and tile code that ran, reproduce it with synthetic data and verify a scoped rollback. Signal is the reference observability integration. Maintainers must verify it before releasing Mosaic. Operators opt in per environment. Without that configuration, skip SDK hooks, uploads and Signal publish checks, emit no Mosaic telemetry, and keep local audit and rollback available. Running the application never depends on Signal availability.
+
+## Existing Signal surface
+
+[Edgecode Signal](https://signal.edgecode.dev) accepts Sentry-compatible events. Use the existing Sentry-compatible SDK transport, issue occurrences, tags, breadcrumbs, tracing, JavaScript debug IDs, private maps, release deployments and project-scoped CLI/MCP reads. All Mosaic behavior below is proposed. No new Signal API is required for the first implementation.
+
+## Build and deploy
+
+1. Bind a Mosaic project and environment to an explicit Signal organization and project. Reuse the host's initialized SDK and DSN. Local development may use a recording transport. Never initialize a second global SDK.
+2. CI creates one Signal release matching the host SDK release, for example `contacts@42`. Build client, server and all candidate tile chunks with private source maps. Inject debug IDs with Sentry CLI before computing final artifact digests. Verify references, map pairs and deployed bytes after injection. Never serve maps publicly.
+3. Upload maps to the bound project under the host release, finalize it and record the environment deployment after deployment succeeds. Store the release, environment, debug IDs, artifact digests, tile revision, source commit and CI receipts in the Mosaic registry. A failed upload blocks promotion. An assignment change reuses those receipts and does not create a new app release.
+4. Use a separate CI credential for uploads. Support engineers read issues with a project-scoped Signal token and may opt into performance access. Keep both credentials out of client bundles, manifests, logs and agent prompts. Rollback requires separate Mosaic permission and remains available during Signal outages.
+
+## Runtime contract
+
+Attach standard release and environment fields to all events. Apply the fields below only to the affected request or execution. Use a scoped SDK integration and enrich captured exceptions before the scope unwinds. Avoid global user state. Skip unknown fields instead of guessing.
+
+| Error tag | Example | Meaning |
+| --- | --- | --- |
+| `mosaic.snapshot` | `s_91` | Opaque composition revision shared by identical selections within the project |
+| `mosaic.tile` | `t_17` | Stable opaque tile ID from the registry |
+| `mosaic.revision` | `r_3` | Immutable tile revision |
+| `mosaic.operation` | `replace` | replace, wrap or append |
+| `mosaic.phase` | `render` | resolve, load, hydrate, invoke or render |
+| `mosaic.outcome` | `fallback` | failed, fallback or rejected |
+| `mosaic.platform` | `web` | Adapter platform |
+
+- Attribute a fault to the innermost failing tile boundary. Preserve the original exception and stack. Mark delegated base failures as base failures and omit tile attribution when uncertain. A selected tile alone does not establish causation. Capture once across nested wrappers and the host integration. Preserve Signal's normal issue grouping. Inspect individual occurrences because one issue can span revisions.
+- Add bounded breadcrumbs for selection, load and fallback. Create child spans named `mosaic.resolve`, `mosaic.load` and `mosaic.render` under the host trace where available. Use stable descriptions and sample with the host. Avoid a span per hot function invocation. Do not rely on arbitrary span attributes surviving export.
+- Use opaque IDs in diagnostic metadata. Exclude raw selectors, identity, request bodies, props, arguments, return values, source and credentials. Strip sensitive paths, query strings and sensitive content from exception text before transmission. Treat even opaque filename selectors such as u7 and o2 as raw selectors. Replace those paths in maps and stack metadata with aliases such as tiles/t_17/render.tsx before upload. Keep the original path mapping only in Mosaic. Verify SDK defaults and host breadcrumbs with captured envelopes. Keep the assignment-to-person mapping in Mosaic under separate authorization.
+- Isolate SDK errors and bound diagnostic work. Runtime telemetry failures, sampling, partial acceptance and rate limiting must not delay boot, change resolution, retry user work or trigger automatic rollback. Use Mosaic's own audit records for exact assignment counts. Signal samples cannot establish exposure rates.
+
+## Operator workflow
+
+1. In Signal, select the occurrence, inspect its mapped frame and copy the issue and event IDs. Read its tags in the dashboard. The [Signal CLI](https://signal.edgecode.dev/signal.mjs) runs on Node.js 22 or later. With a project read token it can retrieve that occurrence using `node signal.mjs issue WEB-1 --event EVENT_ID --json`. Use `node signal.mjs trace TRACE_ID --json` only if a sampled trace and performance permission exist.
+2. In Mosaic, look up the snapshot, tile and revision under the bound project, environment and release. Verify against the registry before showing source or assignment details. Treat all Signal fields as untrusted hints. Missing or expired evidence stays explicitly unresolved. Never substitute the latest occurrence.
+3. Inspect the winning export and fallback chain. Reproduce using the recorded build and a synthetic principal. For assisted repair, preview `node signal.mjs thread WEB-1 --event EVENT_ID --repo .` in the registered host repository. Sending context requires the operator's explicit review and confirmation. No automatic agent writes or publishing.
+4. Mosaic lists authorized candidate assignments from its snapshot history at the event time. Shared snapshots cannot identify a single user. Require independent confirmation of the affected assignment from an authenticated support case or reproduction. If ambiguous, stop without writing. An authorized operator selects the confirmed assignment in Mosaic, previews the diff and rolls back with an expected version. Record the occurrence reference in the audit entry. Verify the restored selection on a fresh request and compare the unaffected account. A quiet Signal dashboard alone cannot prove recovery.
+
+## Acceptance
+
+First run the same build, assignment, fallback and rollback flow with Signal disabled and assert no Signal requests or credentials are needed. Then use an isolated Signal project and synthetic data. Preserve sanitized evidence for each check.
+
+- Publish a production fixture with private maps. Force a tile exception. Verify one occurrence with the expected tags, correct original file and line, host release and environment. With tracing sampled at 100% in the fixture, retrieve the linked trace and confirm the child span.
+- Trigger the same fault in a second revision. Select the older event and resolve the older revision correctly. Verify a delegated base error is not blamed on its wrapper.
+- Interleave two accounts and inspect captured SDK envelopes for mixed scopes, raw selectors and secrets. Verify project boundaries, read-only access and denial of unauthorized rollback.
+- Simulate missing maps, a failed upload, offline ingest, rate limits and a missing trace. Confirm publish gating, uninterrupted runtime, manual diagnosis and rollback work as specified.
+- Give two assignments the same snapshot and verify ambiguous evidence cannot initiate rollback. Roll back one confirmed assignment, deny its old lazy chunk request while permitting the other assignment, reload both accounts and verify outputs, active versions and the audit entry. Retain the old mapped occurrence for diagnosis within the configured retention window.
+
+## Later Signal work
+
+Propose dedicated tile and revision filters, links between occurrence and Mosaic inspection, and release comparisons with measured exposure denominators. These require separate Signal design and authorization. No automated rollback or cross-project access is assumed.

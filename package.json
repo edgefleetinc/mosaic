@@ -1,0 +1,10 @@
+{
+  "name": "mosaic-workspace",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/edgefleetinc/mosaic.git"
+  },
+  "workspaces": ["packages/*"]
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Mosaic">
+  <path fill="#00c7f6" d="M6 15Q6 6 15 6H38L61 29V71L6 16Z"/>
+  <path fill="#008aff" d="M122 15Q122 6 113 6H90L67 29V71L122 16Z"/>
+  <path fill="#2356ed" d="M6 25L38 57V122H15Q6 122 6 113Z"/>
+  <path fill="#4744ed" d="M122 25L90 57V122H113Q122 122 122 113Z"/>
+  <path fill="#31d7cc" d="M44 63L64 83L84 63V91L64 111L44 91Z"/>
+</svg>
