@@ -96,7 +96,7 @@ Proposed CLI verbs are `mosaic inspect`, `preview`, `check`, `publish` and `roll
 | 3. Operable MVP | Signal, preview, publish and rollback | Pass every [Signal acceptance check](signal.md#acceptance), simulate a stale concurrent publish, a missing chunk and a host upgrade, and prove an unaffected account stays on base |
 | 4. Independent delivery | Compile one new tile against host SDK and pinned dependencies | Publish without rebuilding the base, verify integrity before activation, reject incompatible host contracts and revert one revision |
 
-Signal instrumentation starts with phase 1. The project release suite exercises both a self-hosted deployment with no outbound telemetry and an integrated Signal deployment. Only maintainers need live Signal credentials for release verification. Phases 1–3 together define the MVP. Use synthetic accounts and fixtures throughout. Implement independently, using the [LayerMint build-time variant plugin](https://github.com/layermint/layermint-packages/tree/98aa7cbb3434ef74351f520a5fb6925f9d6deffe) as a reference for export fallback and resolution diagnostics.
+Signal instrumentation starts with phase 1. The project release suite exercises both a self-hosted deployment with no outbound telemetry and an integrated Signal deployment. Only maintainers need live Signal credentials for release verification. Phases 1–3 together define the MVP. Use synthetic accounts and fixtures throughout.
 
 ## Platform roadmap
 

@@ -6,5 +6,29 @@
     "type": "git",
     "url": "git+https://github.com/edgefleetinc/mosaic.git"
   },
-  "workspaces": ["packages/*"]
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "tsc --noEmit -p site && vite build site && node site/notices.mjs",
+    "dev": "vite site",
+    "preview": "vite preview site"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@fontsource/instrument-serif": "^6.0.0",
+    "@sentry/browser": "^10.78.2",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  },
+  "type": "module"
 }

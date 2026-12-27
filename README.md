@@ -2,9 +2,23 @@
 
 # Edgecode Mosaic
 
-Give one customer a different view or workflow while everyone else keeps the standard application. Mosaic is an open-source design for **per-user and per-organization code overrides** in a shared deployment.
+Give one customer a different view or workflow while everyone else keeps the standard application. Mosaic is an open-source Vite plugin prototype for **per-user and per-organization code overrides** in a shared deployment.
 
-**Design stage.** The examples describe proposed behavior. There is no installable Mosaic SDK or CLI yet.
+[Try the live demo](https://edgefleetinc.github.io/mosaic/) · [Plugin guide](packages/mosaic/README.md) · [Specification](docs/spec.md)
+
+**Prototype for public variants.** One build contains every registered implementation and selector. Use synthetic or public examples only. The package is available in this workspace and has not been published to npm.
+
+## Run locally
+
+Use Node.js 24 and npm from a clean checkout.
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+Run `npm run build` and `npm run preview` to try the production bundle. Switch between Default, Organization and User to see the same imports resolve to different outputs.
 
 ## One import, two experiences
 
@@ -22,16 +36,16 @@ export function displayName(first: string, last: string) {
 }
 ```
 
-The application keeps importing from `./contacts/format`. The server maps an authenticated account to the opaque alias `u7`. That account sees **Lovelace, Ada**. Everyone else sees **Ada Lovelace**. The other exports stay available.
+The application keeps importing from `./contacts/format`. The host supplies the synthetic selector `u7` through the plugin context. That account sees **Lovelace, Ada**. Everyone else sees **Ada Lovelace**. The other exports stay available.
 
-Each customization is a **tile**. A tile can replace a function or React component, wrap the original, or add a widget to a named slot. Tiles run with application privileges and must go through the same review as the host code.
+Each customization is a **tile**. A tile can replace a function or React component. Wrapping and named slots are planned. Tiles run with application privileges and must go through the same review as the host code.
 
 ## Roadmap
 
-Start with Vite, TypeScript and React. Prove that two concurrent TanStack Start requests stay isolated through server rendering and hydration. Then verify private delivery, diagnosis and rollback before shipping the first release. Electron, Expo, Swift and Kotlin are future targets.
+Next, prove that two concurrent TanStack Start requests stay isolated through server rendering and hydration. Then verify private delivery, diagnosis and rollback before shipping the first release. Electron, Expo, Swift and Kotlin are future targets.
 
 - [Product and engineering specification](docs/spec.md) covers resolution, runtime isolation and acceptance criteria.
-- [Edgecode Signal integration](docs/signal.md) connects a failing tile to its mapped stack, trace and exact revision. Self-hosters can run without a Signal account.
+- [Edgecode Signal integration](docs/signal.md) describes the planned mapped stack and trace workflow. The prototype records function failures with tile and revision tags. Self-hosters can run without a Signal account.
 - [Contributing](CONTRIBUTING.md) explains how to review the design and prepare future npm packages.
 - [Security](SECURITY.md) explains how to report a vulnerability privately.
 

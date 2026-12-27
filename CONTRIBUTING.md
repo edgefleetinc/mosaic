@@ -1,8 +1,8 @@
 # Contributing to Mosaic
 
-Mosaic is at the design stage. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
+Mosaic is a public-variant prototype. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
 
-No installation or service account is needed to review the design. Check Markdown links, parse any JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
+Use Node.js 24 and run `npm ci`, `npm test` and `npm run build` for code changes. No service account is needed. Changes on main deploy the static demo to GitHub Pages. Keep every example public and synthetic. Check Markdown links, parse any JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
 
 ## Future npm distribution
 

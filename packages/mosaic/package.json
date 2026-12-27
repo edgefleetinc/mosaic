@@ -1,0 +1,17 @@
+{
+  "name": "@edgecode/mosaic",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/client.js",
+    "./vite": "./src/vite.js",
+    "./signal": "./src/signal.js"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.0"
+  }
+}
