@@ -1,21 +1,13 @@
-import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/hanken-grotesk'
 import '@fontsource/instrument-serif/latin-400-italic.css'
 import logo from '../../assets/mosaic.svg'
-import { displayName, Badge } from './contacts'
-import { profiles, select, type Profile } from './context'
+import { Demo } from './Demo'
 import { Artwork } from './Artwork'
 import './style.css'
 
 const repo = 'https://github.com/edgefleetinc/mosaic'
 const docs = repo + '/blob/main/docs/spec.md'
-const people = [['Ada','Lovelace'], ['Alan','Turing'], ['Grace','Hopper']]
-const examples = {
-  Default: { file: 'contacts.tsx', expression: 'first + " " + last' },
-  Organization: { file: 'contacts.org.o2.tsx', expression: 'last + ", " + first' },
-  User: { file: 'contacts.user.u7.tsx', expression: 'first + " " + last[0] + "."' },
-}
 
 function GitHub() {
   return <a href={repo} className="github">
@@ -25,41 +17,11 @@ function GitHub() {
   </a>
 }
 
-function Demo() {
-  const [profile, setProfile] = useState<Profile>('Default')
-  const { file, expression } = examples[profile]
-  return <section id="demo" aria-label="Live demo">
-    <div className="demoBar">
-      <h2><i />Live demo</h2>
-      <div role="group" aria-label="View as">
-        {(Object.keys(profiles) as Profile[]).map(key =>
-          <button key={key} aria-pressed={key === profile}
-            onClick={() => { select(key); setProfile(key) }}>{key}</button>)}
-      </div>
-    </div>
-    <div className="panes">
-      <div className="editor">
-        <div className="label"><b>TS</b>{file}</div>
-        <pre><code><em>export function</em> <strong>displayName</strong>({`\n`}{'  '}first: <u>string</u>, last: <u>string</u>{`\n) {\n  `}<em>return</em> {expression.split(/(".*?")/).map((part, i) =>
-          i % 2 ? <mark key={i}>{part}</mark> : part)}{`\n}`}</code></pre>
-      </div>
-      <div className="output" aria-live="polite">
-        <div className="label">Contacts</div>
-        {people.map(([first,last], i) => <div className="row" key={first}>
-          <div className={'avatar a' + i} aria-hidden="true">{first[0]}{last[0]}</div>
-          {displayName(first, last)}<Badge />
-        </div>)}
-      </div>
-    </div>
-    <p>Switch profiles to change the implementation. The user inherits the organization’s Team badge.</p>
-  </section>
-}
-
 function App() {
   return <>
     <header>
       <a href="#" className="brand"><img src={logo} alt="" width="34" />Mosaic</a>
-      <nav><a href="#demo">Demo</a><a href={docs}>Specification</a><GitHub /></nav>
+      <nav><a href="#demo">Examples</a><a href={docs}>Specification</a><GitHub /></nav>
     </header>
     <main>
       <section className="hero">
@@ -67,12 +29,12 @@ function App() {
           <div className="eyebrow">Open source <span> / </span> Vite plugin</div>
           <h1>One codebase.<br/><em>Made personal.</em></h1>
           <p>Override functions and React components for individual users or entire organizations. Keep a single deployment.</p>
-          <div className="actions"><a className="primary" href="#demo">Try the demo <span>↓</span></a>
+          <div className="actions"><a className="primary" href="#demo">Try the examples <span>↓</span></a>
             <a href={repo + '#run-locally'}>Get started <span>↗</span></a></div>
         </div>
         <Artwork />
       </section>
-      <Demo />
+      <Demo repo={repo} />
     </main>
     <footer><a href="https://edgecode.dev">An Edgecode project ↗</a>
       <a href={repo + '/blob/main/LICENSE'}>MIT License</a>

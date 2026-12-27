@@ -2,7 +2,7 @@
 
 Mosaic is a public-variant prototype. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
 
-Use Node.js 24 and run `npm ci`, `npm test` and `npm run build` for code changes. No service account is needed. Changes on main deploy the static demo to GitHub Pages. Keep every example public and synthetic. Check Markdown links, parse any JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
+Use Node.js 24 and run `npm ci`, `npm test` and `npm run build` for code changes. No service account is needed. Run `npm run test:site` with Chrome installed to exercise both workflows. CI verifies the public build. Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Keep every example public and synthetic. Check Markdown links, parse any JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
 
 ## Future npm distribution
 

@@ -49,28 +49,31 @@ button[aria-pressed="true"] { background: white; color: var(--blue); box-shadow:
 .panes { background: white; display: grid; grid-template-columns: 51% 49%; border-radius: 18px; box-shadow: 0 8px 32px #223a7009, 0 0 0 1px var(--rule); overflow: hidden }
 .editor { padding: 0 30px; color: #edf1ff; background: #101a34 }
 .label { height: 60px; gap: 12px; border-bottom: 1px solid #ffffff20; font-size: 14px; font-weight: 500 }
-.label b { color: #75c4ff; font-size: 12px; font-weight: 700 }
-pre { font: 15px/1.85 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; margin: 28px 0 36px }
+.label a:hover, .editor button:hover { color: #95daff }
+.editor button { margin-left: auto; padding: 6px 10px; color: #e6edff; font-size: 13px; font-weight: 500; border: 1px solid #45516b }
+pre { font: 14px/1.68 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; margin: 22px 0 26px; white-space: pre-wrap; overflow-wrap: anywhere }
 code { font: inherit }
 code em { color: #c5a7ff; font-style: normal }
 code strong { color: #86caff; font-weight: inherit }
 code u { color: #64ebd4; text-decoration: none }
 mark { background: none; color: #e9d38d }
-.output { padding: 0 32px 18px }
-.output .label { font: 700 18px 'Hanken Grotesk Variable', sans-serif; letter-spacing: -.02em }
-.row { gap: 14px; font-size: 17px; font-weight: 600; height: 62px; border-top: 1px solid var(--rule) }
-.row span { margin-left: auto; font-size: 13px; color: #53607a; background: #f3f5fb; border-radius: 6px; padding: 4px 9px }
-.avatar { border-radius: 50%; width: 35px; height: 35px; display: grid; place-items: center; font-size: 13px; font-weight: 700 }
-.a0 { color: #2147cf; background: #e1eaff }
-.a1 { color: #17796b; background: #d8f7f1 }
-.a2 { color: #7243bb; background: #f0e5ff }
+.output { padding: 24px 30px; min-height: 414px }
+.output [role="group"] button { flex: 1; white-space: nowrap; padding: 8px }
+.row { display: flex; gap: 8px; font-size: 17px; font-weight: 650; padding: 13px 0; border-top: 1px solid var(--rule) }
+.row small { display: block; color: #64738b; font-size: 14px; font-weight: 450; margin-top: 3px }
+.row span { margin-left: auto; white-space: nowrap; font-size: 13px; color: #435471; background: #f0f4fa; border-radius: 6px; padding: 4px 9px }
+.row span.urgent { color: #a0391e; background: #ffeee4 }
+.rowActions { display: flex; margin-top: 12px; justify-content: space-between }
+.rowActions button { flex: none; padding: 10px 16px }
+button:disabled { color: #848da4; cursor: default }
 #demo p { font-size: 16px; margin: 18px 0 }
 footer { padding: 26px 0 40px; border-top: 1px solid var(--rule); margin-top: 62px; gap: 24px; color: #53607a; font-size: 15px }
 footer a:first-child { margin-right: auto }
 @media (max-width: 875px) {
   .editor { padding: 0 16px }
   pre { font-size: 13px }
-  .output { padding: 0 20px 14px }
+  .output { padding: 18px }
+  .output [role="group"] button { font-size: 13px; padding: 8px 4px }
 }
 @media (max-width: 760px) {
   #root { max-width: 540px }
@@ -89,14 +92,18 @@ footer a:first-child { margin-right: auto }
   .demoBar { align-items: flex-start; flex-direction: column }
   [role="group"] { width: 100% }
   button { flex: 1; padding: 9px 6px; font-size: 14px }
-  .label { height: 48px; font-size: 13px }
+  .label { height: 48px; font-size: 12px }
   pre { font-size: clamp(11.5px, 3.3vw, 14px); margin: 16px 0 22px; white-space: pre-wrap; overflow-wrap: anywhere }
-  .row { height: 56px }
+  .row { font-size: 16px }
+  .output { grid-row: 1; padding: 16px; min-height: 0 }
+  .editor button { flex: none }
   footer { font-size: 14px; gap: 14px; flex-wrap: wrap; margin-top: 36px }
   footer a:first-child { width: 100% }
 }
 @media (max-width: 375px) {
   nav a:nth-child(2) { display: none }
+  .output [role="group"] button { font-size: 12px; padding: 8px 2px }
+  .rowActions button { font-size: 13px; padding: 10px }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }

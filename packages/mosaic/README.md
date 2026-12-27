@@ -14,8 +14,8 @@ export default defineConfig({
   plugins: [mosaic({
     context: 'src/context.ts',
     publicTiles: [
-      { file: 'src/contacts.org.o2.tsx', id: 't_1', revision: 'r_1' },
-      { file: 'src/contacts.user.u7.tsx', id: 't_2', revision: 'r_1' },
+      { file: 'src/examples/queue.org.o2.tsx', id: 't_1', revision: 'r_1' },
+      { file: 'src/examples/queue.user.u7.tsx', id: 't_2', revision: 'r_1' },
     ],
   })],
 })

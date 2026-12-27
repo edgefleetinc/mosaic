@@ -4,7 +4,7 @@
 
 Give one customer a different view or workflow while everyone else keeps the standard application. Mosaic is an open-source Vite plugin prototype for **per-user and per-organization code overrides** in a shared deployment.
 
-[Try the live demo](https://edgefleetinc.github.io/mosaic/) · [Plugin guide](packages/mosaic/README.md) · [Specification](docs/spec.md)
+[Try the live demo](https://mosaic.edgecode.dev/) · [Plugin guide](packages/mosaic/README.md) · [Specification](docs/spec.md)
 
 **Prototype for public variants.** One build contains every registered implementation and selector. Use synthetic or public examples only. The package is available in this workspace and has not been published to npm.
 
@@ -18,27 +18,32 @@ npm test
 npm run dev
 ```
 
-Run `npm run build` and `npm run preview` to try the production bundle. Switch between Default, Organization and User to see the same imports resolve to different outputs.
+Run `npm run build` and `npm run preview` to try the production bundle. Run `npm run test:site` with Chrome installed to exercise both workflows.
 
-## One import, two experiences
+## Change the order of a support queue
 
-A team wants to display family names first for one account. The developer adds a sibling file that replaces a single export.
+An inbox sorts tickets by age. A support team needs the shortest response deadline first. Its on-call engineer also wants production outages to jump the queue.
+
+| View | Ranking implementation | Badge implementation | First ticket |
+| --- | --- | --- | --- |
+| Default | [Oldest first](site/src/examples/queue.tsx) | Time open | Invoice export is empty |
+| Support team | [Deadline first](site/src/examples/queue.org.o2.tsx) | Time remaining | Login link expired |
+| On call | [Outages first](site/src/examples/queue.user.u7.tsx) | Inherited from team | Checkout is down |
+
+The same application imports `rank` and `Status` from `./queue` for every profile. Only the ranking function changes for the on-call engineer.
 
 ```ts
-// contacts/format.ts
-export function displayName(first: string, last: string) {
-  return first + " " + last
-}
+// queue.user.u7.tsx
+import type { Ticket } from './queue'
 
-// contacts/format.user.u7.ts
-export function displayName(first: string, last: string) {
-  return last + ", " + first
+export function rank(t: Ticket) {
+  return t.outage ? -Infinity : t.dueIn
 }
 ```
 
-The application keeps importing from `./contacts/format`. The host supplies the synthetic selector `u7` through the plugin context. That account sees **Lovelace, Ada**. Everyone else sees **Ada Lovelace**. The other exports stay available.
+The [second example](site/src/examples/followUp.tsx) prioritizes sales follow-ups by time since contact, deal size, or renewal status. Try changing the profile after clearing a row. The remaining tasks are reordered without losing your progress.
 
-Each customization is a **tile**. A tile can replace a function or React component. Wrapping and named slots are planned. Tiles run with application privileges and must go through the same review as the host code.
+Each customization is a **tile**. A tile can replace a function or React component. Tiles run with application privileges and must go through the same review as the host code.
 
 ## Roadmap
 
