@@ -1,8 +1,19 @@
 # Contributing to Mosaic
 
-Mosaic is a public-variant prototype. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
+Mosaic is an experimental Vite plugin. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
 
-Use Node.js 24 and run `npm ci`, `npm test` and `npm run build` for code changes. No service account is needed. Run `npm run test:site` with Chrome installed to exercise both workflows. CI verifies the public build. Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Keep every example public and synthetic. Check Markdown links, parse any JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
+Use Node.js 24, npm and Chrome. CI runs the following checks without service credentials.
+
+```sh
+npm ci
+npm test
+npm run build && npm run test:site
+npm run build:tanstack && npm run test:tanstack
+```
+
+Use `npm run dev` for the public site and `npm run demo:tanstack` for the private delivery fixture. Keep all sample data synthetic. Check Markdown links, parse JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
+
+Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Verify with `npm run test:site -- https://mosaic.edgecode.dev/`. Never upload the example's server build or expose its local session switcher.
 
 ## Future npm distribution
 

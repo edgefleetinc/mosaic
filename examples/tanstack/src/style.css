@@ -1,0 +1,42 @@
+:root { font: 16px/1.5 system-ui, sans-serif; color: #101932; background: #f6f8ff }
+* { box-sizing: border-box }
+body { margin: 0 }
+main { width: min(92%, 620px); margin: 4vh auto }
+header { border-bottom: 1px solid #dce2ed; padding-bottom: 1rem; color: #53607a }
+a { text-decoration: none; color: #244ffa; font-weight: 650 }
+header a:last-child { float: right }
+h1 { margin-bottom: 0; letter-spacing: -.05em; font-size: clamp(2rem, 6vw, 3rem) }
+h2 { font-size: 1.25rem; margin: 0; letter-spacing: -.035em }
+h3 { font-size: 1rem; margin: 0 }
+p, small { color: #53607a }
+p { margin: .35rem 0 1rem }
+section, aside { margin: 1.25rem 0; padding: 1.25rem; background: white; border-radius: 14px; border: 1px solid #dce2ed }
+.profiles, section form, aside div { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap }
+.profiles { gap: .35rem; align-items: stretch }
+button { font: inherit; font-weight: 600; padding: .6rem .9rem; border: 1px solid #dce2ed; border-radius: 9px; background: white; color: #244ffa; cursor: pointer }
+section button, button:hover, button[aria-pressed="true"] { background: #244ffa; color: white }
+.queueTitle { display: flex; align-items: center; justify-content: space-between; gap: .4rem; flex-wrap: wrap }
+.queueTitle button { font-size: .85rem; background: white; color: #244ffa; padding: .4rem .65rem }
+.queueTitle button:hover { border-color: currentColor }
+button:disabled { opacity: .55; cursor: wait }
+ol, ul { padding: 0; list-style: none }
+li { padding: .65rem 0 }
+ol li { display: flex; gap: .75rem; justify-content: space-between; font-weight: 600; border-bottom: 1px solid #e6ecf4 }
+ol li:first-child { background: #eff4ff; color: #1f46e3; padding-inline: .65rem; border-radius: 7px }
+span { font-size: .88rem; color: #465878 }
+ul { margin: 0; width: 100% }
+ul li { padding: .12rem 0 }
+input { margin: 0 .5rem 0 0; accent-color: #244ffa }
+aside { background: #101a34; color: white }
+aside p, aside small { color: #cad6f1; font-size: .9rem }
+aside div { padding: .45rem 0; border-top: 1px solid #ffffff26; font-size: .9rem }
+aside strong { color: #65e3ca; min-width: 4.25rem }
+aside div code { flex: 1 }
+aside small { margin-left: auto }
+aside p:last-child { margin: .75rem 0 0 }
+@media (max-width: 520px) {
+  header { font-size: .85rem }
+  section, aside { padding: 1rem }
+  .profiles button { flex: 1; padding: .5rem .25rem; font-size: .83rem }
+  aside small { display: none }
+}

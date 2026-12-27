@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { reportTileFailure } from './report.js'
 
 // The application supplies the context. Never cache a principal at module scope.
 export function dispatch(context, base, variants, component) {
@@ -17,19 +18,7 @@ export function dispatch(context, base, variants, component) {
     try {
       return implementation(...args)
     } catch (error) {
-      // Preserve application control flow even if a diagnostic sink fails.
-      if (selected && context.onFailure) {
-        try {
-          const result = context.onFailure({
-            'mosaic.tile': selected.id,
-            'mosaic.revision': selected.revision,
-            'mosaic.operation': 'replace',
-            'mosaic.phase': 'invoke',
-            'mosaic.outcome': 'failed',
-          })
-          Promise.resolve(result).catch(() => {})
-        } catch {}
-      }
+      if (selected) reportTileFailure(context.onFailure, selected, 'invoke', 'failed')
       throw error
     }
   }

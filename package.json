@@ -14,7 +14,10 @@
     "build": "tsc --noEmit -p site && vite build site && node site/notices.mjs",
     "dev": "vite site",
     "preview": "vite preview site",
-    "test:site": "node test/homepage.mjs"
+    "test:site": "node test/homepage.mjs",
+    "build:tanstack": "cd examples/tanstack && vite build && tsc --noEmit",
+    "demo:tanstack": "npm run build:tanstack && node examples/tanstack/serve.mjs",
+    "test:tanstack": "node --test --test-timeout=30000 test/tanstack.mjs"
   },
   "engines": {
     "node": ">=22.13"
@@ -23,12 +26,16 @@
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource/instrument-serif": "^6.0.0",
     "@sentry/browser": "^10.78.2",
+    "@tanstack/react-router": "^1.172.1",
+    "@tanstack/react-start": "^1.170.3",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "playwright-core": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "srvx": "^1.0.11",
     "typescript": "^5.9.3",
     "vite": "^8.4.6",
     "wrangler": "^4.177.0"

@@ -4,4 +4,8 @@ Use [GitHub private vulnerability reporting](https://github.com/edgefleetinc/mos
 
 There are no released versions yet. We welcome reports concerning the proposed trust boundaries, private tile delivery, account switching and telemetry redaction.
 
-Mosaic tiles are trusted application code. Keep access control on the server and review tiles before deployment.
+Mosaic tiles are trusted application code. Keep access control on the server and review tiles before deployment. The [private example](examples/tanstack/README.md) uses an unrestricted local profile switcher with synthetic data. Replace it with your own session and membership checks before deploying a host.
+
+The base application must be safe for every user. Clients can force base-only mode. Recheck access for all business operations, even when an extra step appears mandatory in the UI. A recipient can read delivered JavaScript. Keep secrets and security decisions on the server.
+
+Static hosting is appropriate only for intentionally public variants or the client assets of a private build. Never publish the server catalog, maps, source tree or assignment store. Keep tiles and their helpers outside public directories, automatic route discovery and arbitrary copy plugins. The compiler checks supported Vite imports and assets. Audit final deployment output independently, including any transforms or copies applied after the build.

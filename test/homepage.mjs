@@ -33,7 +33,7 @@ try {
     await click('Copy')
     await page.getByRole('button', { name: 'Copied' }).waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-      (await page.locator('code').textContent()) + '\n')
+      (await page.locator('#demo code').textContent()) + '\n')
     await click('Resolve first ticket')
     assert.match(await first(), /Login link expired/)
     await click('Reset')
@@ -46,10 +46,24 @@ try {
     assert.match(await first(), /Arc & Co./)
     await click('Default')
     assert.match(await first(), /Fieldwork/)
+    await click('Copy commands')
+    await page.locator('#tanstack').getByRole('button', { name: 'Copied' }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+      'git clone https://github.com/edgefleetinc/mosaic.git\ncd mosaic\nnpm ci\nnpm run demo:tanstack\n')
+    assert.equal(await page.getByRole('link', { name: /Read the walkthrough/ }).getAttribute('href'),
+      'https://github.com/edgefleetinc/mosaic/tree/main/examples/tanstack')
+    assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://mosaic.edgecode.dev/')
+    const social = new URL(await page.locator('meta[property="og:image"]').getAttribute('content'))
+    assert.equal(social.href, 'https://mosaic.edgecode.dev/social.png')
+    if (width === 1280) {
+      const image = await page.request.get(new URL(social.pathname, url).href)
+      assert.equal(image.status(), 200)
+      assert.match(image.headers()['content-type'], /^image\/png/)
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
     assert.deepEqual(errors, [])
     await page.close()
-    console.log('Verified both workflows at', width)
+    console.log('Verified both workflows and TanStack setup at', width)
   }
 } finally {
   await browser.close()

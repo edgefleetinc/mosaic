@@ -1,42 +1,47 @@
 # Edgecode Mosaic specification
 
-Draft · v0.1 · [Signal integration](signal.md)
+Draft · v0.2 · [Signal integration](signal.md) · [Working TanStack Start example](../examples/tanstack/README.md)
+
+## Implementation status
+
+The Vite prototype implements public replacement and private delivery with Node, React and TanStack Start. It compiles an explicit file list, uses the host's request-time grants and embeds browser modules in the private server build. The [plugin guide](../packages/mosaic/README.md) documents the current API. A persistent assignment registry, publishing, audited rollback, private map uploads and independent tile builds remain design targets.
 
 ## Product boundary
 
-Mosaic is a standalone, MIT-licensed Edgecode project. Hosts can run the compiler, artifact registry, assignment service and rollback workflow on their own infrastructure. No EdgeFleet service is required. The host owns authentication, data access and the base application. Developers own the tiles they publish. A user can request a change, and an agent can prepare a patch, but only reviewed, trusted application code runs in the host process. A tile has the host's privileges. Type checking and signing do not sandbox it.
+Mosaic is a standalone, MIT-licensed Edgecode project. The design keeps the compiler, artifact registry, assignment service and rollback workflow self-hostable. No EdgeFleet service is required. The host owns authentication, data access and the base application. Developers own the tiles they publish. A user can request a change, and an agent can prepare a patch, but only reviewed, trusted application code runs in the host process. A tile has the host's privileges. Type checking and signing do not sandbox it.
 
 The first use case is a team shipping a small change for one customer on a shared deployment. Success means ordinary imports still work, a second customer sees the original behavior, and support can explain and reverse the first customer's change. When Signal is enabled, support can start from a single occurrence.
 
 ## Authoring model
 
-Proposed files for an application with one formatting override and an extra dashboard widget follow. Selector keys such as u7 are opaque, project-local aliases mapped on the server. Never put an email, account ID or customer name into a path. Use synthetic aliases in source control.
+The [dispatch desk](../examples/tanstack/src/shipping) keeps packing logic separate from file-based routes. File selectors such as `depot` and `cold` are synthetic aliases for this example. Use project-local aliases in production and map them on the server. Never put an email, account ID or customer name into a path.
 
 ```text
-src/contacts/format.ts
-src/contacts/format.user.u7.ts
-src/contacts/format.org.o2.ts
-src/dashboard/Dashboard.tsx
-src/dashboard/widgets.user.u7.append.tsx
+src/shipping/orders.tsx
+src/shipping/orders.org.depot.tsx
+src/shipping/orders.user.cold.tsx
+src/shipping/notes.org.depot.append.tsx
+src/shipping/notes.user.cold.append.tsx
 ```
 
 ```ts
-// src/contacts/format.ts
-export function displayName(first: string, last: string) {
-  return first + " " + last
-}
-export const initials = (first: string, last: string) => first[0] + last[0]
-
-// src/contacts/format.user.u7.ts
-export function displayName(first: string, last: string) {
-  return last + ", " + first
-}
-
-// Existing consumer
-import { displayName, initials } from "./contacts/format"
+// The queue uses the same imports in the browser and server function.
+import { instructions, rank, type Order } from './orders'
 ```
 
-With u7 signed in to o2, calling displayName("Ada", "Lovelace") returns "Lovelace, Ada". The initials export still comes from the organization if it supplies one, otherwise from the base. No consumer import changes. An organization override can affect a different export in the same file.
+```ts
+// The user tile wraps the team's pickup-time ranking.
+import { original } from 'mosaic:original'
+import type { Order } from './orders'
+import { coldPacking } from './packing'
+const next = original<typeof import('./orders')>()
+
+export function rank(order: Order) {
+  return next.rank(order) - coldPacking(order.chilled).minutes
+}
+```
+
+The user's tile omits `Status`, so it inherits the team's pickup label. A separate tile adds a required check only when the route renders the chilled slot. The host grants the wrapper together with the pickup-time implementation.
 
 | Operation | Authoring rule | Resolution |
 | --- | --- | --- |
@@ -44,11 +49,11 @@ With u7 signed in to o2, calling displayName("Ada", "Lovelace") returns "Lovelac
 | Wrap | Import the next implementation from `mosaic:original` inside a tile | Bind to the next lower priority implementation for that export. Reject cycles and self-imports |
 | Append | Default component in a selector file ending in `.append.tsx` registered against a declared slot | Render base children, organization additions, then user additions. Sort ties by stable tile ID |
 
-The host declares a slot with `<MosaicSlot name="dashboard.widgets" />` and maps it to the dashboard/widgets stem in plugin configuration. The slot stem needs no base file. Only append files use a default component. Additions require an insertion point. A new export in a replacement file is a build error. Reject duplicate replacements at equal priority. A wrapper may call the next implementation zero or more times and owns the consequences. Restrict the MVP to pure synchronous functions and React components without module-level effects. Exclude mutations, security decisions, default-export replacements, arbitrary statements and implicit interception of calls within the defining module.
+The host declares a slot with `<MosaicSlot name="chilled" />` and registers the corresponding append file with `slot: "chilled"` in Vite. The slot stem needs no base file. Only append files use a default component. Additions require an insertion point. A new export in a replacement file is a build error. Reject duplicate replacements at equal priority. A wrapper may call the next implementation zero or more times and owns the consequences. Restrict the MVP to pure synchronous functions and React components without module-level effects. Exclude mutations, security decisions, default-export replacements, arbitrary statements and implicit interception of calls within the defining module.
 
 ## Compiler and runtime
 
-1. Register `mosaic()` from `@edgecode/mosaic/vite` in Vite. Configure eligible source roots and slot stems. Discover siblings, exclude them from route generation, public globs and direct application imports, and normalize aliases and relative imports through Vite's resolver. Keep tile modules out of public output. Fail on a bypass in a supported import form.
+1. Register `mosaic()` from `@edgecode/mosaic/vite` in Vite. List the eligible sibling files and slots. Keep them outside route generation, reject public globs and direct imports of siblings, and normalize aliases and relative imports through Vite's resolver. Keep tile modules out of public output. Fail on a bypass in a supported import form.
 2. Use the host TypeScript project to distinguish runtime exports from types. Check each override against the original callable or component type with assignment checks under strict settings. Reject unsupported constructs at eligible boundaries with a file, export and remedy. Generate stable target IDs from project-relative module and export names. A rename requires an explicit migration.
 3. Generate virtual modules for affected imports. Leave unrelated modules alone. Export stable dispatch functions and React boundaries. Preserve synchronous calls by loading the selected implementations before rendering. Render the chosen component as a React element so its hooks remain isolated. Changing a selection remounts that subtree.
 4. Emit a public base bundle and private, immutable tile artifacts for browser and server. Share the host React instance. Keep the selector index server-only. The MVP compiles all candidate tiles in one build. Changing an assignment requires no build. Compiling new tiles independently against a published host contract is a later milestone.
@@ -60,29 +65,40 @@ Bundled distribution to every user is acceptable only for explicitly public vari
 
 ## Snapshot and lifecycle
 
-The following example is the browser-visible subset. The server retains assignment history, source references, authorization and the binding to the Signal project. The manifest lists only selected tiles. The base release identifies the host build, the snapshot identifies the ordered composition, and a revision identifies immutable tile bytes.
+The Node adapter selects only tiles whose alias and explicit grant match. It binds the release, session binding, grant version, user and organization aliases, and ordered module descriptors to a SHA-256 snapshot. The host supplies a distinct unpredictable binding per active session and membership. Identical permissions in two sessions still produce distinct snapshots. An empty selection renders `base` and requires no private requests.
+
+The browser reads the snapshot from `<MosaicHead />` and fetches `/_mosaic/<snapshot>/manifest.json`. A synthetic one-tile response follows. The target is the base module path relative to the Vite root. Append tiles also carry a slot name and an empty exports array.
 
 ```json
 {
   "schema": 1,
-  "release": "contacts@42",
-  "snapshot": "s_91",
+  "release": "fulfillment@1",
+  "snapshot": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "tiles": [
     {
-      "id": "t_17",
-      "revision": "r_3",
-      "target": "contacts/format#displayName",
+      "id": "t_01",
+      "revision": "r1",
+      "target": "src/shipping/orders.tsx",
       "operation": "replace",
-      "artifact": "/_mosaic/s_91/t_17/r_3.js"
+      "exports": ["rank", "instructions", "Status"],
+      "hash": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
     }
   ]
 }
 ```
 
+Browser modules live at `/_mosaic/<snapshot>/<id>/<hash>.js` on the same origin. Each contains its own static helpers. Mosaic validates the manifest and release, imports the modules, and checks the session's snapshot again before activation. The current adapter relies on authenticated same-origin delivery and TLS. The digest identifies the bytes and is verified in the integration test. Independent runtime integrity checks belong to phase 4.
+
+The TanStack adapter uses `mosaicFetch` for browser-initiated server functions. A private `X-Mosaic-Snapshot` is a precondition checked against a fresh selection. A mismatch returns 409 before the action runs. The `base` value only disables overrides. This preserves base-only recovery for the current document, and a refresh can resolve the latest assignment.
+
+### Target operating workflow
+
+The host currently owns grants and revocation. The following operations describe the proposed registry and CLI.
+
 - **Build and preview.** Run contract checks and the host's tests with synthetic personas. Preview the resolved export chain and diff against base. A preview never changes a production assignment.
 - **Publish.** Require project and environment publish permission. Validate the base release, private artifacts and [Signal readiness](signal.md) when enabled. Atomically update the assignment only if its previous version still matches. Record actor, reason, previous and new versions, timestamp and artifact digests in an audit log. Retries with the same operation ID must be idempotent.
 - **Resolve.** Unknown, expired or incompatible selections use the next compatible implementation before execution. If the registry is unavailable, start with base only. Report the reason. If a tile throws, report and propagate a function error without replay. A component boundary may render the next lower component once per layer. Omit a failed addition. Handle SSR render failures at the request boundary before streaming or terminate a started stream.
-- **Roll back.** Restore a previous compatible assignment or disable it. Preserve unrelated assignments and history. New requests observe the change immediately after commit. Open documents keep already loaded code until reload. Deny subsequent private fetches against a superseded assignment, including lazy chunks. On denial, discard the document and bootstrap a fresh authorized snapshot once, then fail closed to base. Rollback cannot retract downloaded code.
+- **Roll back.** Restore a previous compatible assignment or disable it. Preserve unrelated assignments and history. New requests observe the change immediately after commit. Open documents keep already loaded code until reload. Deny subsequent private fetches against a superseded assignment, including lazy chunks. On denial during hydration, discard the document and retry once in base-only mode. Rollback cannot retract downloaded code.
 - **Upgrade.** Recheck active tiles against a new host release in CI. Block promotion on incompatible tiles until repaired or explicitly disabled. Retain artifacts and maps for the supported rollback window.
 
 Proposed CLI verbs are `mosaic inspect`, `preview`, `check`, `publish` and `rollback`. Inspect explains each winning export, inherited implementation, slot order and rejection reason. Production writes require an explicit project, environment, assignment, expected version and authenticated operator. Signal read access cannot authorize a write.

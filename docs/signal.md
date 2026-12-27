@@ -1,17 +1,21 @@
 # Mosaic and Edgecode Signal
 
-Draft · v0.1 · [Mosaic specification](spec.md)
+Draft · v0.2 · [Mosaic specification](spec.md)
 
 An engineer should be able to start with a single Signal occurrence, identify the exact host and tile code that ran, reproduce it with synthetic data and verify a scoped rollback. Signal is the reference observability integration. Maintainers must verify it before releasing Mosaic. Operators opt in per environment. Without that configuration, skip SDK hooks, uploads and Signal publish checks, emit no Mosaic telemetry, and keep local audit and rollback available. Running the application never depends on Signal availability.
 
 ## Existing Signal surface
 
-[Edgecode Signal](https://signal.edgecode.dev) accepts Sentry-compatible events. Use the existing Sentry-compatible SDK transport, issue occurrences, tags, breadcrumbs, tracing, JavaScript debug IDs, private maps, release deployments and project-scoped CLI/MCP reads. All Mosaic behavior below is proposed. No new Signal API is required for the first implementation.
+[Edgecode Signal](https://signal.edgecode.dev) accepts Sentry-compatible events. Use the existing Sentry-compatible SDK transport, issue occurrences, tags, breadcrumbs, tracing, JavaScript debug IDs, private maps, release deployments and project-scoped CLI/MCP reads. The [SDK adapter](../packages/mosaic/src/signal.js) accepts an existing client or scope. It sends generic error events with phase and outcome, plus tile ID, revision and operation when known. Pass `onFailure: signalReporter(Sentry)` in the public context or to both `withMosaic` and `hydrateMosaic` in private mode.
+
+The prototype records resolution, module loading, private client render recovery and synchronous invocation failures. A server action rejected after a selection change emits a warning. The [TanStack example](../examples/tanstack/src/diagnostics.ts) prints events locally. The [SDK tests](../test/signal.test.mjs) inspect captured envelopes with a local transport. No live Signal project is required. The remaining release, tracing, mapped exception and rollback workflows below are proposed.
+
+The delivery snapshot is bound to a session. Scrub the `X-Mosaic-Snapshot` header, private URLs and session bindings from host logs and SDK integrations. The planned `mosaic.snapshot` tag refers to a separate opaque composition revision shared across identical selections. The current adapter omits it.
 
 ## Build and deploy
 
 1. Bind a Mosaic project and environment to an explicit Signal organization and project. Reuse the host's initialized SDK and DSN. Local development may use a recording transport. Never initialize a second global SDK.
-2. CI creates one Signal release matching the host SDK release, for example `contacts@42`. Build client, server and all candidate tile chunks with private source maps. Inject debug IDs with Sentry CLI before computing final artifact digests. Verify references, map pairs and deployed bytes after injection. Never serve maps publicly.
+2. CI creates one Signal release matching the host SDK release, for example `fulfillment@1`. Build client, server and all candidate tile chunks with private source maps. Inject debug IDs with Sentry CLI before computing final artifact digests. Verify references, map pairs and deployed bytes after injection. Never serve maps publicly.
 3. Upload maps to the bound project under the host release, finalize it and record the environment deployment after deployment succeeds. Store the release, environment, debug IDs, artifact digests, tile revision, source commit and CI receipts in the Mosaic registry. A failed upload blocks promotion. An assignment change reuses those receipts and does not create a new app release.
 4. Use a separate CI credential for uploads. Support engineers read issues with a project-scoped Signal token and may opt into performance access. Keep both credentials out of client bundles, manifests, logs and agent prompts. Rollback requires separate Mosaic permission and remains available during Signal outages.
 

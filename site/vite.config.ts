@@ -16,6 +16,16 @@ export default defineConfig({
   plugins: [
     mosaic({ context: 'src/context.ts', publicTiles }),
     {
+      name: 'mosaic-social-card',
+      buildStart() {
+        this.emitFile({
+          type: 'asset', fileName: 'social.png',
+          source: readFileSync(new URL('../assets/social.png', import.meta.url)),
+        })
+      },
+      apply: 'build',
+    },
+    {
       name: 'mosaic-demo-source',
       resolveId(id) { if (id === 'virtual:examples') return '\0' + id },
       handleHotUpdate(ctx) {

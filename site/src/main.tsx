@@ -2,12 +2,39 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/hanken-grotesk'
 import '@fontsource/instrument-serif/latin-400-italic.css'
 import logo from '../../assets/mosaic.svg'
-import { Demo } from './Demo'
+import { Copy, Demo } from './Demo'
 import { Artwork } from './Artwork'
 import './style.css'
 
 const repo = 'https://github.com/edgefleetinc/mosaic'
 const docs = repo + '/blob/main/docs/spec.md'
+const example = repo + '/tree/main/examples/tanstack'
+const entries = repo + '/blob/main/examples/tanstack/src/'
+const setup = `git clone ${repo}.git
+cd mosaic
+npm ci
+npm run demo:tanstack`
+
+function TanStack() {
+  const splitAt = setup.indexOf('edgefleetinc')
+  return <section id="tanstack" aria-label="Private delivery">
+    <div>
+      <div className="eyebrow">TanStack Start <span> / </span> Node.js 24</div>
+      <h2>Deliver code to one account</h2>
+      <p>Run a dispatch desk locally. Switch to Cold packing to prioritize chilled orders and add a gel-pack check. Export the queue as CSV to see the same ranking run in a TanStack server function.</p>
+      <a href={example}>Read the walkthrough ↗</a>
+    </div>
+    <div className="editor">
+      <div className="label">Terminal <Copy code={setup} label="Copy commands" /></div>
+      <pre><code>{setup.slice(0, splitAt)}<wbr />{setup.slice(splitAt)}</code></pre>
+      <div className="sources">
+        <a href={entries + 'server.ts'}>Server entry ↗</a>
+        <a href={entries + 'client.tsx'}>Client entry ↗</a>
+        <a href={example + '/src/shipping'}>Tiles ↗</a>
+      </div>
+    </div>
+  </section>
+}
 
 function GitHub() {
   return <a href={repo} className="github">
@@ -21,7 +48,7 @@ function App() {
   return <>
     <header>
       <a href="#" className="brand"><img src={logo} alt="" width="34" />Mosaic</a>
-      <nav><a href="#demo">Examples</a><a href={docs}>Specification</a><GitHub /></nav>
+      <nav><a href="#demo">Examples</a><a href="#tanstack">TanStack Start</a><a href={docs}>Specification</a><GitHub /></nav>
     </header>
     <main>
       <section className="hero">
@@ -35,6 +62,7 @@ function App() {
         <Artwork />
       </section>
       <Demo repo={repo} />
+      <TanStack />
     </main>
     <footer><a href="https://edgecode.dev">An Edgecode project ↗</a>
       <a href={repo + '/blob/main/LICENSE'}>MIT License</a>

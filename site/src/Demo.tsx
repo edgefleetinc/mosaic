@@ -50,17 +50,21 @@ const scenarios = {
 type Scenario = keyof typeof scenarios
 const suffix = { Default: '', Organization: '.org.o2', User: '.user.u7' }
 
+export function Copy({ code, label = 'Copy' }: { code: string, label?: string }) {
+  const [text, setText] = useState(label)
+  return <button onClick={async () => {
+    try { await navigator.clipboard.writeText(code + '\n'); setText('Copied') }
+    catch { setText('Select text') }
+  }}>{text}</button>
+}
+
 function Code({ file, repo }: { file: string, repo: string }) {
-  const [copied, setCopied] = useState('Copy')
   const code = source[file].trim()
   const tokens = code.split(/('.*?'|\b(?:export|return|function|import|type|from|const|number|string|boolean|rank|Status)\b)/g)
   return <div className="editor">
     <div className="label">
       <a href={repo + '/blob/main/site/src/examples/' + file} aria-label={'View ' + file + ' on GitHub'}>{file} ↗</a>
-      <button onClick={async () => {
-        try { await navigator.clipboard.writeText(code + '\n'); setCopied('Copied') }
-        catch { setCopied('Select text') }
-      }}>{copied}</button>
+      <Copy code={code} />
     </div>
     <pre><code>{tokens.map((part, i) => {
       if (i % 2 === 0) return part
@@ -115,6 +119,6 @@ export function Demo({ repo }: { repo: string }) {
         </div>
       </div>
     </div>
-    <p>Try a team or individual profile. The example code runs in this page. All data is synthetic and changes stay in your tab.</p>
+    <p>These examples ship all variants to your tab. For private code, try the <a href="#tanstack">TanStack Start example ↓</a></p>
   </section>
 }

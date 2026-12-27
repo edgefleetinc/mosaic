@@ -24,3 +24,5 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:site
+      - run: npm run build:tanstack
+      - run: npm run test:tanstack
