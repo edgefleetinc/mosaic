@@ -4,7 +4,7 @@
 
 Change one function for a single signed-in user, a canary group or one side of an A/B test. **Mosaic compiles reviewed TypeScript overrides with Vite or Metro.** Your app keeps its imports. Your server chooses who gets each change.
 
-[Targeted hotfix](https://mosaic.edgecode.dev/#demo) · [Canary editor](https://mosaic.edgecode.dev/?example=canary#demo) · [A/B test](https://mosaic.edgecode.dev/?example=ab#demo) · [Plugin guide](packages/mosaic/README.md)
+[Rollout dashboard](https://mosaic.edgecode.dev/dashboard/) · [Targeted hotfix](https://mosaic.edgecode.dev/#demo) · [Canary editor](https://mosaic.edgecode.dev/?example=canary#demo) · [A/B test](https://mosaic.edgecode.dev/?example=ab#demo) · [Plugin guide](packages/mosaic/README.md)
 
 **Experimental and MIT licensed.** The package is available in this workspace. It has no npm release yet.
 
@@ -21,6 +21,7 @@ npm run dev
 
 | Try it | From the repository root |
 | --- | --- |
+| [Manage assignments with the SQLite dashboard](dashboard/README.md) | `npm run dashboard` |
 | [Preview two changes for 10% of accounts](examples/rollouts/README.md#preview-a-plan) | `npm run preview:rollout -- examples/rollouts/canary.json` |
 | [Expo Go on an iOS simulator or Android emulator](examples/expo/README.md) | `npm run demo:expo` |
 | [Expo web export and local API](examples/expo/README.md) | `npm run demo:expo:web` |
@@ -55,6 +56,12 @@ In **Canary**, both accounts start with healthy workspaces. Choose `restoreTabs(
 At 1%, Maya qualifies and Leo stays on base. At 10%, Leo joins her. Stable buckets preserve earlier participants as you expand. Actual account counts vary with the input population. Copy the plan and [check it locally](examples/rollouts/README.md#preview-a-plan) before storing it in your own application.
 
 In **A/B test**, compare the file reads for restoring every tab versus only the last file. Sign in again to check that fresh tokens keep each account in its original group. Use your own exposure and outcome data to evaluate an experiment.
+
+## Manage overlapping rollouts
+
+Open the [dashboard](https://mosaic.edgecode.dev/dashboard/). In **Last file on startup**, try 50% and enable `loadExtensions()`. The pilot reaches 53 of 100 sample accounts. Combined reach rises from 61 to 78. The dashboard also flags 21 accounts in the A/B control group that would receive the tested code. Inspect one account, review the changes and restore a prior revision without disturbing the other rollouts.
+
+The public sandbox stores synthetic changes in your browser. [Self-host the dashboard](dashboard/README.md#connect-an-app) to manage your own release, with operator and viewer roles, versioned SQLite history, verified JWT selections and optional read-only Signal lookups.
 
 ## Choose how to deliver the code
 

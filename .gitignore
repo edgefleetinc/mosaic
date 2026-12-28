@@ -9,6 +9,9 @@ coverage/
 .npmrc
 .DS_Store
 .wrangler/
+.mosaic/
+*.sqlite
+*.sqlite-*
 .tanstack/
 .expo/
 examples/tanstack/src/routeTree.gen.ts

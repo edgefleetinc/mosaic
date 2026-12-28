@@ -9,6 +9,7 @@ npm ci
 npm test
 npm run preview:rollout -- examples/rollouts/canary.json
 npm run build && npm run test:site
+npm run build:dashboard && npm run test:dashboard
 npm run build:tanstack && npm run test:tanstack
 npm run build:expo && npm run test:expo
 npx --no install-electron
@@ -17,7 +18,9 @@ npm run build:electron && npm run test:electron
 
 Use `npm run dev` for the public site and `npm run demo:tanstack` for the private delivery fixture. Expo tests inspect exported Hermes bundles and exercise the web app. Follow the [Expo walkthrough](examples/expo/README.md) to verify native behavior. Electron tests launch a sandboxed desktop window on macOS CI. Keep all sample data synthetic. Check Markdown links, parse JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
 
-Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Verify with `npm run test:site -- https://mosaic.edgecode.dev/`. Never upload the example's server build or expose its local session switcher.
+Run `npm run dashboard` to work with the loopback SQLite sample. [Dashboard tests](test/dashboard.mjs) need both builds above. They run the public sandbox in disposable browser profiles and the self-hosted app with a temporary database and local JWT issuer. Set `MOSAIC_TEST_BROWSER` to `firefox` or `webkit` to try an installed Playwright browser instead of Chrome.
+
+Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Verify with `npm run test:site -- https://mosaic.edgecode.dev/` and `npm run test:dashboard -- https://mosaic.edgecode.dev/`. Never upload `dashboard/dist`, SQLite files, local configuration or the example server builds. Keep session switchers and operator routes private.
 
 Keep [the homepage headers](site/public/_headers) in the build. The `no-transform` directive prevents the CDN from injecting analytics into HTML. The playground has no telemetry endpoint and its content security policy disallows network connections from scripts.
 

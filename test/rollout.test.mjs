@@ -4,6 +4,17 @@ import { createRollout, matchesRollout, rolloutBucket } from '@edgecode/mosaic/r
 import { createDemoSessions } from '../examples/rollouts/demo.mjs'
 import catalog from '../examples/rollouts/catalog.json' with { type: 'json' }
 
+test('Node rollout buckets match Web Crypto for UTF-8 subjects and keys', async () => {
+  for (const key of ['trial', '試験', 'new\nkey']) {
+    for (const subject of ['user_290', '名', 'quoted"subject', '👩🏾‍💻', 'e\u0301', 'é', 'a'.repeat(256)]) {
+      const bytes = new TextEncoder().encode(JSON.stringify([key, subject]))
+      const digest = await crypto.subtle.digest('SHA-256', bytes)
+      const expected = Math.floor(new DataView(digest).getUint32(0) * 100 / 2 ** 32)
+      assert.equal(await rolloutBucket(key, subject), expected)
+    }
+  }
+})
+
 test('rollout bucketing is stable across sign-ins and promotion only adds users', async () => {
   const key = 'restore-canary'
   assert.equal(await rolloutBucket(key, 'user_290'), 0)

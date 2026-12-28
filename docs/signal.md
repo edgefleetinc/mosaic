@@ -1,6 +1,6 @@
 # Mosaic and Edgecode Signal
 
-Draft · v0.3 · [Mosaic specification](spec.md)
+Draft · v0.4 · [Mosaic specification](spec.md)
 
 An engineer should be able to start with a single Signal occurrence, identify the exact host and tile code that ran, reproduce it with synthetic data and verify a scoped rollback. Signal is the reference observability integration. Maintainers must verify it before releasing Mosaic. Operators opt in per environment. Without that configuration, skip SDK hooks, uploads and Signal publish checks, emit no Mosaic telemetry, and keep local audit and rollback available. Running the application never depends on Signal availability.
 
@@ -11,6 +11,12 @@ An engineer should be able to start with a single Signal occurrence, identify th
 The prototype records resolution, module loading, private client render recovery and synchronous invocation failures. A server action rejected after a selection change emits a warning. The [TanStack example](../examples/tanstack/src/diagnostics.ts) prints events locally. The [SDK tests](../test/signal.test.mjs) inspect captured envelopes with a local transport. No live Signal project is required. The remaining release, tracing, mapped exception and rollback workflows below are proposed.
 
 The delivery snapshot is bound to a session. Scrub the `X-Mosaic-Snapshot` header, private URLs and session bindings from host logs and SDK integrations. The planned `mosaic.snapshot` tag refers to a separate opaque composition revision shared across identical selections. The current adapter omits it.
+
+## Look up an event in the dashboard
+
+The [dashboard](../dashboard/README.md#signal) has a synthetic example and an optional server-side reader. An operator or viewer supplies an issue ID and exact event ID. Mosaic checks the returned occurrence against the environment, release, tile ID and revision, then lists live rollouts using that tile. It never substitutes a different occurrence. The server retains the read token and drops arbitrary telemetry from responses. The public example never calls Signal.
+
+The event does not establish a subject or the historical assignment. **Draft hotfix** starts an unsaved rule with an occurrence reference. Confirm the account and select reviewed functions separately. The service can also preview a pause or restore of an existing rule. An authorized operator must review and confirm each write. The API contract is covered with a fixture. Verification in a real Signal project and the historical workflow below remain release work.
 
 ## Reproduce a targeted recovery locally
 

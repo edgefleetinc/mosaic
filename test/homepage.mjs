@@ -88,6 +88,7 @@ try {
     assert.equal(await page.locator('script').count(), 1)
     assert.equal(await page.getByRole('link', { name: 'GitHub', exact: true }).getAttribute('href'),
       'https://github.com/edgefleetinc/mosaic')
+    assert.equal(await page.getByRole('link', { name: 'Dashboard', exact: true }).getAttribute('href'), '/dashboard/')
     const click = name => page.getByRole('button', { name, exact: true }).click()
     await exerciseRollouts(page)
     await click('Canary')
@@ -115,15 +116,17 @@ try {
       await page.locator('#source').getByRole('button', { name: 'Copied' }).waitFor()
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), source + '\n')
     }
-    for (const [name, command] of [['Expo', 'expo'], ['Electron', 'electron'], ['TanStack Start', 'tanstack'], ['CLI', 'rollouts']]) {
+    for (const [name, command] of [['Expo', 'expo'], ['Electron', 'electron'], ['TanStack Start', 'tanstack'],
+      ['CLI', 'rollouts'], ['Dashboard', 'dashboard']]) {
       await click(name)
       await click('Copy commands')
       await page.locator('#run').getByRole('button', { name: 'Copied' }).waitFor()
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
         'git clone https://github.com/edgefleetinc/mosaic.git\ncd mosaic\nnpm ci\nnpm run ' +
-          (name === 'CLI' ? 'preview:rollout -- examples/rollouts/canary.json' : 'demo:' + command) + '\n')
+          (name === 'CLI' ? 'preview:rollout -- examples/rollouts/canary.json'
+            : name === 'Dashboard' ? 'dashboard' : 'demo:' + command) + '\n')
       assert.equal(await page.getByRole('link', { name: /walkthrough/ }).getAttribute('href'),
-        'https://github.com/edgefleetinc/mosaic/tree/main/examples/' + command)
+        'https://github.com/edgefleetinc/mosaic/tree/main/' + (name === 'Dashboard' ? '' : 'examples/') + command)
     }
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://mosaic.edgecode.dev/')
     const social = new URL(await page.locator('meta[property="og:image"]').getAttribute('content'))

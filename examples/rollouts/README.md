@@ -56,6 +56,8 @@ Choose **Canary**. With healthy workspaces, `restoreTabs` reduces file reads and
 
 The preview checks the draft against 100 [synthetic subjects](subjects.json), including Maya and Leo. It counts unique subjects added, retained with different tiles or revisions, and removed. A 1% rule selects two of these 100 people because the percentage sets a threshold on stable buckets. No grant is written until **Apply preview**. **Discard** restores the draft. **Roll back** sets the canary to zero. Switching examples resets the demo plan.
 
+Choose **Open in dashboard** on the site to compare this canary with existing rules in a [separate sample workspace](../../dashboard/README.md#try-a-rollout). The dashboard opens an unsaved draft. Review overlapping grants, compare an individual account or export the plan for offline use.
+
 Use **Copy plan** on the site or desktop and save the JSON as `draft.json`. From the repository root, compare it to the [example 10% plan](canary.json).
 
 ```sh

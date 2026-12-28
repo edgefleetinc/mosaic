@@ -2,3 +2,9 @@
 /
   Cache-Control: public, max-age=0, must-revalidate, no-transform
   Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
+
+# This is a static sample workspace. Real operator traffic belongs to the self-hosted server.
+/dashboard/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer

@@ -20,6 +20,7 @@ header, nav, .brand, .github, .actions, .demoBar, h2, .label, footer {
 header { height: 88px; justify-content: space-between; border-bottom: 1px solid var(--rule) }
 .brand { gap: 10px; font-size: 26px; font-weight: 800; letter-spacing: -.05em }
 nav { gap: 36px; font-size: 16px; font-weight: 600 }
+.dashboardLink { color: var(--blue) }
 .github { gap: 9px; padding: 10px 16px; border: 1px solid #c5cede; border-radius: 10px }
 .github:hover { border-color: currentColor }
 .github span { font-size: 14px }
@@ -59,8 +60,9 @@ code strong { color: #86caff; font-weight: inherit }
 code u { color: #64ebd4; text-decoration: none }
 mark { background: none; color: #e9d38d }
 #demo > p { font-size: 15px; margin: 16px 0 }
-.demoBar a, #demo > p a, #run > div:first-child a { font-weight: 650; color: var(--blue) }
-.demoBar a:hover, #demo > p a:hover, #run a:hover { text-decoration: underline }
+.demoBar a, #demo > p a, #run > div:first-child a, .planActions a { font-weight: 650; color: var(--blue) }
+.demoBar a:hover, #demo > p a:hover, #run a:hover, .planActions a:hover { text-decoration: underline }
+.planActions a { font-size: 14px }
 #run, #source { display: grid; grid-template-columns: 41% 53%; gap: 6%; align-items: start; border-top: 1px solid var(--rule); margin-top: 52px; padding-top: 52px; scroll-margin: 26px }
 #run h2, #source h2 { margin: 12px 0; line-height: 1.1; font-size: clamp(29px, 3.1vw, 42px) }
 #run p, #source p { font-size: 17px; margin: 0 0 18px }
@@ -72,6 +74,7 @@ mark { background: none; color: #e9d38d }
 footer { padding: 26px 0 40px; border-top: 1px solid var(--rule); margin-top: 62px; gap: 24px; color: #53607a; font-size: 15px }
 footer a:first-child { margin-right: auto }
 @media (max-width: 875px) {
+  nav .specLink { display: none }
   .editor { padding: 0 16px }
   pre { font-size: 13px }
 }
@@ -101,7 +104,11 @@ footer a:first-child { margin-right: auto }
   footer a:first-child { width: 100% }
 }
 @media (max-width: 375px) {
-  nav a:nth-child(2) { display: none }
+  nav { gap: 10px; font-size: 13px }
+  .brand { font-size: 19px }
+  .brand img { width: 23px }
+  .github { padding: 6px }
+  .github svg { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }

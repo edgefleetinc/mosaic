@@ -11,8 +11,11 @@
     "examples/expo"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs",
-    "build": "tsc --noEmit -p site && vite build site && node site/notices.mjs",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "build": "tsc --noEmit -p site && tsc -p dashboard && vite build site && node site/notices.mjs",
+    "build:dashboard": "tsc -p dashboard && vite build dashboard && node site/notices.mjs dashboard",
+    "dashboard": "npm run build:dashboard && node --experimental-strip-types dashboard/server/main.ts",
+    "test:dashboard": "node --experimental-strip-types test/dashboard.mjs",
     "dev": "vite site",
     "preview": "vite preview site",
     "preview:rollout": "mosaic preview examples/rollouts/catalog.json examples/rollouts/subjects.json",
@@ -46,6 +49,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "^45.8.2",
     "jose": "^6.3.1",
+    "lucide-react": "^1.96.0",
     "playwright-core": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -73,8 +73,10 @@ export function Demo({ repo }: { repo: string }) {
         <h2><i />Live examples</h2>
         <a href={repo + '/tree/main/examples/rollouts'}>View the example on GitHub ↗</a>
       </div>
-      <RolloutPanel sessions={sessions} initialMode={example === 'canary' || example === 'ab' ? example : 'hotfix'} />
+      <RolloutPanel sessions={sessions} initialMode={example === 'canary' || example === 'ab' ? example : 'hotfix'}
+        dashboardLink={({ percent, allowed }) => '/dashboard/#canary=' + percent + '&tiles=' + allowed.join(',')} />
       <p>This tab verifies two synthetic JWTs and records Signal events locally. Switching examples resets the plan. <a href="#source">See the code ↓</a></p>
+      <p><a href="/dashboard/">Manage multiple rollouts in the dashboard →</a></p>
     </section>
     <Code repo={repo} />
   </>

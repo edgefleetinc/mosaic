@@ -1,10 +1,10 @@
 # Edgecode Mosaic specification
 
-Draft · v0.3 · [Rollout walkthrough](../examples/rollouts/README.md) · [Signal integration](signal.md) · [Private delivery](../examples/tanstack/README.md)
+Draft · v0.4 · [Dashboard](../dashboard/README.md) · [Rollout walkthrough](../examples/rollouts/README.md) · [Signal integration](signal.md) · [Private delivery](../examples/tanstack/README.md)
 
 ## Implementation status
 
-Vite and Metro compile typed replacements from an explicit list of sibling files. The public runtime can activate specific tiles for one verified user, a percentage of accounts or one experiment arm. A local CLI and an interactive editor preview a plan before activation. The Vite adapter also supports private delivery with Node, React and TanStack Start. The [plugin guide](../packages/mosaic/README.md) documents the current API. A persistent assignment registry, publishing, audited rollback, private map uploads and independent tile builds remain design targets.
+Vite and Metro compile typed replacements from an explicit list of sibling files. The public runtime can activate specific tiles for one verified user, a percentage of accounts or one experiment arm. A local CLI and an interactive editor preview a plan before activation. The [dashboard](../dashboard/README.md) adds a self-hosted SQLite registry, publishing and audited rollback for prebundled selections. The Vite adapter also supports private delivery with Node, React and TanStack Start. The [plugin guide](../packages/mosaic/README.md) documents the current API. Connecting the registry to private artifacts, private map uploads and independent tile builds remain design targets.
 
 ## Product boundary
 
@@ -64,7 +64,17 @@ The [editor example](../examples/rollouts/README.md) registers `restoreTabs` and
 5. **Apply and observe.** In the example, an operator action replaces an in-memory rule. A successful client refresh selects the matching alias and exact IDs and revisions. `inspectOverride` reports the current public dispatch decision without running code. Distinguish granted, selected and actually executed code. Collect exposures and outcomes separately for real experiments.
 6. **Revert.** Disable the rule or restore the previous plan and refresh affected sessions. The bundled context synchronously clears on refresh and logout, ignores late responses, enforces expiry on dispatch and falls back to base on timeout or incompatibility. The host must notify open clients to refresh promptly. A rollback changes future calls and cannot repair data or undo side effects.
 
-The shipped examples have a local operator interface. Production writes, durable history and concurrency control are still host responsibilities. Use the lifecycle below for private server-backed delivery.
+### Dashboard and assignment registry
+
+The public [sandbox](https://mosaic.edgecode.dev/dashboard/) runs in the browser with a synthetic catalog and sample accounts. It stores changes locally and runs the compiled example functions to compare startup under current and proposed selections. A separate operator build connects to a self-hosted Node service. The service binds each SQLite database to one workspace, selector alias, release, catalog, JWT issuer settings and optional Signal project.
+
+The first start imports the eligible audience from the server. After that, an operator reviews membership changes and their assignment impact against the approved list in SQLite. Approval checks the proposed list digest and current workspace version. The registry replaces the list and appends its aggregate audit entry in one transaction. Removing a subject suspends all grants for that account. If it returns, matching live rules apply again.
+
+The [manager](../dashboard/engine.ts) evaluates only live rules. Each subject receives the union of matching tile IDs in catalog order. More than one rule can grant the same tile. The dashboard distinguishes matched accounts, overlap, effective changes and accounts that receive experiment code from another rule while assigned to A. It reports reach by function and workspace revision. Account inspection returns sources and experiment arms for one exact subject. The configured API omits the audience list and membership masks.
+
+An operator can save a draft, publish, pause, resume, archive or restore an earlier compatible revision. A viewer can inspect without writing. Each write includes a reason, an operation ID and the expected workspace version. A conditional append records one revision with operator, time, change, resulting state and impact. A retry of the same operation cannot duplicate it. Stale edits require reloading the workspace. Restore changes one rollout and preserves the remaining rules and history.
+
+The selection endpoint verifies an access token against a single issuer and release and returns only the caller's short-lived bundled selection or `null`. The host owns membership, session revocation, access control, refresh and exposure data. A Signal lookup can inform a change but cannot publish one.
 
 ## Compiler and runtime for private delivery
 
@@ -108,7 +118,7 @@ The TanStack adapter uses `mosaicFetch` for browser-initiated server functions. 
 
 ### Target operating workflow
 
-The host currently owns grants and revocation. The following operations describe the proposed registry and CLI.
+The host currently owns grants and revocation for **private delivery**. The following operations describe the proposed private artifact registry and CLI.
 
 - **Build and preview.** Run contract checks and the host's tests with synthetic personas. Preview the resolved export chain and diff against base. A preview never changes a production assignment.
 - **Publish.** Require project and environment publish permission. Validate the base release, private artifacts and [Signal readiness](signal.md) when enabled. Atomically update the assignment only if its previous version still matches. Record actor, reason, previous and new versions, timestamp and artifact digests in an audit log. Retries with the same operation ID must be idempotent.

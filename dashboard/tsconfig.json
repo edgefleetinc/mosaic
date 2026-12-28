@@ -1,0 +1,10 @@
+{
+  "extends": "../site/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["./**/*.ts", "./**/*.tsx", "../site/dashboard/main.tsx"]
+}

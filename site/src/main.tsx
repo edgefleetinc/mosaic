@@ -10,31 +10,35 @@ import './style.css'
 const repo = 'https://github.com/edgefleetinc/mosaic'
 const docs = repo + '/blob/main/docs/spec.md'
 const platforms = {
+  Dashboard: {
+    directory: 'dashboard', command: 'dashboard',
+    body: 'Run a dashboard with local SQLite history. Review changes across rollouts and inspect individual assignments. Use the guide to connect your own app.',
+  },
   Expo: {
-    directory: 'expo', command: 'expo',
+    directory: 'examples/expo', command: 'demo:expo',
     body: 'Run the same rollouts in Expo Go on an iOS simulator or Android emulator. Metro compiles both variants. A local server verifies the JWT and returns the selection.',
   },
   Electron: {
-    directory: 'electron', command: 'electron',
+    directory: 'examples/electron', command: 'demo:electron',
     body: 'Launch a sandboxed desktop app. The main process owns two signed sessions. The renderer gets a narrow view of each selection through the preload bridge.',
   },
   'TanStack Start': {
-    directory: 'tanstack', command: 'tanstack',
+    directory: 'examples/tanstack', command: 'demo:tanstack',
     body: 'Try private delivery in a separate TanStack Start example. Inspect the network as the Node server authorizes the document, manifest and private modules for each session.',
   },
   'CLI': {
-    directory: 'rollouts', command: 'rollouts',
+    directory: 'examples/rollouts', command: 'preview:rollout -- examples/rollouts/canary.json',
     body: 'Preview the 10% canary against the same 100 synthetic accounts. To try your own settings, copy a plan from the canary editor, save it locally and substitute its path.',
   },
 }
 
 function Run() {
-  const [platform, setPlatform] = useState<keyof typeof platforms>('Expo')
+  const [platform, setPlatform] = useState<keyof typeof platforms>('Dashboard')
   const { directory, command, body } = platforms[platform]
   const setup = `git clone ${repo}.git
 cd mosaic
 npm ci
-npm run ${command === 'rollouts' ? 'preview:rollout -- examples/rollouts/canary.json' : 'demo:' + command}`
+npm run ${command}`
   const splitAt = setup.indexOf('edgefleetinc')
   return <section id="run" aria-label="Run locally">
     <div>
@@ -45,7 +49,7 @@ npm run ${command === 'rollouts' ? 'preview:rollout -- examples/rollouts/canary.
           <button key={name} aria-pressed={platform === name} onClick={() => setPlatform(name)}>{name}</button>)}
       </div>
       <p>{body}</p>
-      <a href={repo + '/tree/main/examples/' + directory}>Read the {platform} walkthrough ↗</a>
+      <a href={repo + '/tree/main/' + directory}>Read the {platform} walkthrough ↗</a>
     </div>
     <div className="editor">
       <div className="label">Terminal <Copy key={command} code={setup} label="Copy commands" /></div>
@@ -83,7 +87,8 @@ function App() {
   return <>
     <header>
       <a href="#" className="brand"><img src={logo} alt="" width="34" />Mosaic</a>
-      <nav><a href="#demo">Examples</a><a href="#run">Run locally</a><a href={docs}>Specification</a><GitHub /></nav>
+      <nav><a href="#demo">Examples</a><a className="dashboardLink" href="/dashboard/">Dashboard</a>
+        <a href="#run">Run locally</a><a className="specLink" href={docs}>Specification</a><GitHub /></nav>
     </header>
     <main>
       <section className="hero">

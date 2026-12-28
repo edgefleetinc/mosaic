@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import catalog from './catalog.json'
-import { stages, type useRollout } from './useRollout'
+import { stages, type Canary, type useRollout } from './useRollout'
 
 type App = ReturnType<typeof useRollout>
 
-export function CanaryEditor({ app }: { app: App }) {
+export type DashboardLink = (draft: Canary) => string
+
+export function CanaryEditor({ app, dashboardLink }: { app: App, dashboardLink?: DashboardLink }) {
   const { canary, loading, offline } = app
   const { draft, preview, delta, changed } = canary
   const { percent, allowed } = draft
@@ -45,6 +47,7 @@ export function CanaryEditor({ app }: { app: App }) {
         {preview === null ? <button onClick={canary.reset}>Reset preview</button>
           : <button disabled={!changed || disabled || !preview} onClick={() => app.apply(draft)}>Apply preview</button>}
         {preview && <CopyPlan key={JSON.stringify(preview.plan)} code={JSON.stringify(preview.plan, null, 2)} />}
+        {preview && allowed.length > 0 && dashboardLink && <a href={dashboardLink(draft)}>Open in dashboard →</a>}
         {changed && <button disabled={disabled} onClick={canary.reset}>Discard</button>}
       </div>
     </div>

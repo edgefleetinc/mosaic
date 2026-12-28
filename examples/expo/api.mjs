@@ -13,6 +13,8 @@ export async function listen(port, serveWeb = false) {
     ? [staticMiddleware({ dir: fileURLToPath(new URL('./dist/', import.meta.url)) })] : []
   const server = serve({
     hostname: '127.0.0.1', port, middleware, maxRequestBodySize: 1024,
+    // The test runner owns the output stream and closes ephemeral servers.
+    ...(port === 0 && { silent: true, gracefulShutdown: false }),
     async fetch(request) {
       const { pathname, hostname } = new URL(request.url)
       const headers = { 'Cache-Control': 'private, no-store', Vary: 'Origin, Authorization' }

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { mosaic } from '@edgecode/mosaic/vite'
 import catalog from '../examples/rollouts/catalog.json' with { type: 'json' }
@@ -11,7 +12,12 @@ const examples = ['restore.ts', 'restore.user.s1.ts', 'extensions.user.s1.ts', '
 
 export default defineConfig({
   // The homepage CSP allows same-origin files, including small fonts and SVGs.
-  build: { assetsInlineLimit: 0 },
+  build: {
+    assetsInlineLimit: 0,
+    rolldownOptions: {
+      input: ['index.html', 'dashboard/index.html'].map(name => fileURLToPath(new URL(name, import.meta.url))),
+    },
+  },
   plugins: [
     mosaic({ context: folder + 'context.ts', publicTiles }),
     {

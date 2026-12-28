@@ -1,14 +1,18 @@
 import { token } from './protocol.js'
 
 const nonempty = value => typeof value === 'string' && value.trim()
+// On Node, avoid a thread-pool round trip for each small bucket input. Other
+// runtimes use Web Crypto without taking a dependency on a Node polyfill.
+const hash = globalThis.process?.getBuiltinModule?.('node:crypto')?.hash
 
 // Assign on the trusted server after authenticating one issuer's subject.
 // A fixed key gives repeatable cohorts across services, logins and devices.
 export async function rolloutBucket(key, subject) {
   if (!nonempty(key) || !nonempty(subject)) throw new Error('Expected a rollout key and a verified subject')
-  const input = new TextEncoder().encode(JSON.stringify([key, subject]))
-  const digest = await crypto.subtle.digest('SHA-256', input)
-  return Math.floor(new DataView(digest).getUint32(0) * 100 / 2 ** 32)
+  const input = JSON.stringify([key, subject])
+  const word = hash ? hash('sha256', input, 'buffer').readUInt32BE(0)
+    : new DataView(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))).getUint32(0)
+  return Math.floor(word * 100 / 2 ** 32)
 }
 
 // Capture validated inputs once so editing the draft cannot mutate a live rule.

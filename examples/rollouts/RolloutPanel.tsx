@@ -1,9 +1,11 @@
 import { modes, useRollout, type DemoSessions, type Mode } from './useRollout'
 import catalog from './catalog.json'
-import { CanaryEditor } from './CanaryEditor'
+import { CanaryEditor, type DashboardLink } from './CanaryEditor'
 import './panel.css'
 
-export function RolloutPanel({ sessions, initialMode }: { sessions: DemoSessions, initialMode?: Mode }) {
+export function RolloutPanel({ sessions, initialMode, dashboardLink }: {
+  sessions: DemoSessions, initialMode?: Mode, dashboardLink?: DashboardLink
+}) {
   const app = useRollout(sessions, initialMode)
   const hotfix = app.mode === 'hotfix'
   const canary = app.mode === 'canary'
@@ -28,7 +30,7 @@ export function RolloutPanel({ sessions, initialMode }: { sessions: DemoSessions
         {app.mode === 'ab' && <span className="eventId">50 / 50 · Login {app.logins}</span>}
       </div>
 
-      {canary && <CanaryEditor app={app} />}
+      {canary && <CanaryEditor app={app} dashboardLink={dashboardLink} />}
       <div className="sessions" aria-live="polite">
         {app.views.map(({ name, title, result, active, label }) =>
           <section key={name} aria-label={name + '’s session'} className="account">
