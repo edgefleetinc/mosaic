@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/hanken-grotesk'
 import '@fontsource/instrument-serif/latin-400-italic.css'
@@ -68,6 +68,18 @@ function GitHub() {
 }
 
 function App() {
+  // React mounts after the browser looks for the fragment. Wait for the hero
+  // fonts to settle and leave an existing scroll position alone.
+  useEffect(() => {
+    const { hash } = location
+    if (!['#demo', '#source', '#run'].includes(hash) || window.scrollY) return
+    void document.fonts.ready.then(() => {
+      if (location.hash === hash && !window.scrollY) {
+        document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant' })
+      }
+    })
+  }, [])
+
   return <>
     <header>
       <a href="#" className="brand"><img src={logo} alt="" width="34" />Mosaic</a>

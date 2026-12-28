@@ -18,6 +18,46 @@ const server = live ? null : await preview({
   },
 })
 const url = live ?? server.resolvedUrls.local[0]
+
+async function checkSharedLinks(page) {
+  for (const [link, expected] of [
+    ['?example=canary#demo', '0 of 100 sample accounts'], ['?example=ab#demo', 'B · last file'],
+    ['?example=other#demo', 'Startup failed'], ['#demo', 'Startup failed'],
+    ['#source', 'From JWT to function'], ['#run', 'Run it locally'],
+  ]) {
+    // Force a new document even when only the fragment changes.
+    await page.goto('about:blank')
+    const target = new URL(link, url)
+    if (target.searchParams.get('example') === 'canary') {
+      // Hold fonts until React renders so the hero changes height after mount.
+      const gate = Promise.withResolvers()
+      await page.route('**/*.woff2', async route => {
+        await gate.promise
+        await route.continue()
+      })
+      try {
+        await page.goto(target.href, { waitUntil: 'domcontentloaded' })
+        await page.getByText(expected, { exact: true }).waitFor()
+        assert.equal(await page.evaluate(() => document.fonts.status), 'loading')
+      } finally {
+        gate.resolve()
+        await page.unrouteAll({ behavior: 'wait' })
+      }
+    } else {
+      await page.goto(target.href)
+      await page.getByText(expected, { exact: true }).waitFor()
+    }
+    const { top, atEnd } = await page.locator(target.hash).evaluate(async section => {
+      await document.fonts.ready
+      const top = section.getBoundingClientRect().top
+      const atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight
+      return { top, atEnd }
+    })
+    // The last section can be shorter than the viewport.
+    assert.ok(top >= 0 && (top < 100 || (target.hash === '#run' && atEnd)), link + ' landed at ' + top + 'px')
+  }
+}
+
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
   for (const width of [1280, 390, 320, 768, 900]) {
@@ -92,11 +132,8 @@ try {
       const image = await page.request.get(new URL(social.pathname, url).href)
       assert.equal(image.status(), 200)
       assert.match(image.headers()['content-type'], /^image\/png/)
-      for (const [example, expected] of [['canary', '0 of 100 sample accounts'], ['ab', 'B · last file'], ['other', 'Startup failed']]) {
-        await page.goto(new URL('?example=' + example + '#demo', url).href)
-        await page.getByText(expected, { exact: true }).waitFor()
-      }
     }
+    if (width === 1280 || width === 390) await checkSharedLinks(page)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
     assert.deepEqual(errors, [])
     await page.close()
