@@ -10,6 +10,8 @@ const examples = ['restore.ts', 'restore.user.s1.ts', 'extensions.user.s1.ts', '
   .map(file => folder + file)
 
 export default defineConfig({
+  // The homepage CSP allows same-origin files, including small fonts and SVGs.
+  build: { assetsInlineLimit: 0 },
   plugins: [
     mosaic({ context: folder + 'context.ts', publicTiles }),
     {

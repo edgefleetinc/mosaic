@@ -19,6 +19,8 @@ Use `npm run dev` for the public site and `npm run demo:tanstack` for the privat
 
 Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Verify with `npm run test:site -- https://mosaic.edgecode.dev/`. Never upload the example's server build or expose its local session switcher.
 
+Keep [the homepage headers](site/public/_headers) in the build. The `no-transform` directive prevents the CDN from injecting analytics into HTML. The playground has no telemetry endpoint and its content security policy disallows network connections from scripts.
+
 ## Future npm distribution
 
 The workspace root is private to prevent accidental publication. Package names in the spec are proposals. Verify npm scope ownership before the first release. Publish only implemented packages under `packages/`.

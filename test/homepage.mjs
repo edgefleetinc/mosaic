@@ -6,8 +6,16 @@ import { exerciseRollouts } from './rollouts.mjs'
 
 // Verify either the local production build or the deployed homepage.
 const live = process.argv[2]
+// Vite preview does not process Cloudflare's _headers file.
+const headers = await readFile('site/dist/_headers', 'utf8')
+const policy = headers.match(/^\s*Content-Security-Policy:\s*(.+)$/mi)?.[1]
+assert.match(policy ?? '', /connect-src 'none'/)
 const server = live ? null : await preview({
-  root: 'site', preview: { host: '127.0.0.1', port: 0, open: false },
+  root: 'site',
+  preview: {
+    host: '127.0.0.1', port: 0, open: false,
+    headers: { 'Content-Security-Policy': policy },
+  },
 })
 const url = live ?? server.resolvedUrls.local[0]
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -20,13 +28,24 @@ try {
     page.setDefaultTimeout(7000)
     const errors = []
     page.on('request', request => {
-      if (new URL(request.url()).origin !== new URL(url).origin) errors.push('unexpected outbound request')
+      const { origin, pathname } = new URL(request.url())
+      if (origin !== new URL(url).origin || request.method() !== 'GET' || pathname.startsWith('/cdn-cgi/')) {
+        errors.push('unexpected request to ' + origin + pathname)
+      }
     })
     page.on('pageerror', error => errors.push(error.message))
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text().slice(0, 180))
+    })
     page.on('response', response => {
       if (response.status() >= 400) errors.push([response.status(), response.url()])
     })
-    await page.goto(url, { waitUntil: 'networkidle' })
+    const response = await page.goto(url, { waitUntil: 'networkidle' })
+    if (live) assert.match(response.headers()['cache-control'] ?? '', /\bno-transform\b/)
+    assert.equal(response.headers()['content-security-policy'], policy)
+    assert.deepEqual(errors, [])
+    assert.ok(await page.locator('.brand img').evaluate(img => img.complete && img.naturalWidth > 0))
+    assert.equal(await page.locator('script').count(), 1)
     assert.equal(await page.getByRole('link', { name: 'GitHub', exact: true }).getAttribute('href'),
       'https://github.com/edgefleetinc/mosaic')
     const click = name => page.getByRole('button', { name, exact: true }).click()

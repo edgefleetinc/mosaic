@@ -1,0 +1,4 @@
+# Keep the synthetic JWT and Signal playground self-contained, including at the CDN.
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
