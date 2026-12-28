@@ -1,0 +1,9 @@
+{
+  "release": "editor@1",
+  "canaryKey": "restore-canary",
+  "experimentKey": "restore-ab",
+  "tiles": [
+    { "file": "restore.user.s1.ts", "id": "t_17", "revision": "r_1", "name": "restoreTabs", "effect": "Open only the last file" },
+    { "file": "extensions.user.s1.ts", "id": "t_18", "revision": "r_1", "name": "loadExtensions", "effect": "Skip extensions on startup" }
+  ]
+}

@@ -1,6 +1,6 @@
 # Mosaic and Edgecode Signal
 
-Draft · v0.2 · [Mosaic specification](spec.md)
+Draft · v0.3 · [Mosaic specification](spec.md)
 
 An engineer should be able to start with a single Signal occurrence, identify the exact host and tile code that ran, reproduce it with synthetic data and verify a scoped rollback. Signal is the reference observability integration. Maintainers must verify it before releasing Mosaic. Operators opt in per environment. Without that configuration, skip SDK hooks, uploads and Signal publish checks, emit no Mosaic telemetry, and keep local audit and rollback available. Running the application never depends on Signal availability.
 
@@ -11,6 +11,14 @@ An engineer should be able to start with a single Signal occurrence, identify th
 The prototype records resolution, module loading, private client render recovery and synchronous invocation failures. A server action rejected after a selection change emits a warning. The [TanStack example](../examples/tanstack/src/diagnostics.ts) prints events locally. The [SDK tests](../test/signal.test.mjs) inspect captured envelopes with a local transport. No live Signal project is required. The remaining release, tracing, mapped exception and rollback workflows below are proposed.
 
 The delivery snapshot is bound to a session. Scrub the `X-Mosaic-Snapshot` header, private URLs and session bindings from host logs and SDK integrations. The planned `mosaic.snapshot` tag refers to a separate opaque composition revision shared across identical selections. The current adapter omits it.
+
+## Reproduce a targeted recovery locally
+
+The [rollout example](../examples/rollouts/README.md) runs the same functions in the browser, Expo and Electron. A malformed saved tab list causes a real startup exception in the base function. The host catches it and records an SDK event through a [local transport](../examples/rollouts/diagnostics.ts) with integrations disabled. The displayed ID is a shortened local event ID. No event is uploaded. The transport shows only the exception type, event ID and count.
+
+Type a draft in the control session. Apply the targeted change and verify `t_17 / r_1` is selected only in the affected session. Compare actual file reads and confirm that the event count is stable and the control remains on base. Roll back to reproduce the original exception. This deliberate reproduction checks attribution and user isolation. The host owns base errors, while `signalReporter` reports Mosaic resolution and override failures with bounded metadata.
+
+For a real client, pass `onFailure: signalReporter(yourScope)` to `createBundledContext` and use the host's existing SDK for base exceptions. Configure release and environment, redact request data, and keep per-session state isolated. Never send JWTs, subject lists, rollout masks, control inputs or the user-to-alias mapping to Signal. A canary preview measures planned reach. A/B decisions require separate exposure and outcome metrics.
 
 ## Build and deploy
 

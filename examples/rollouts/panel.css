@@ -1,0 +1,104 @@
+.rollout { --action: #244ffa; color: #101932 }
+.rollout button { cursor: pointer; border: 0; font: inherit; font-weight: 650; border-radius: 8px }
+.rollout .switches, .rollout .stages { display: inline-flex; padding: 4px; border-radius: 11px; background: #e8eef9; max-width: 100% }
+.switches button, .stages button { padding: 9px 18px; font-size: 16px; background: transparent; color: #465575; white-space: nowrap }
+.switches button[aria-pressed=true], .stages button[aria-pressed=true] { color: #2147cb; background: white; box-shadow: 0 1px 5px #192d5c24 }
+.switches button:hover, .stages button:hover { color: #2147cb }
+.rollout .explanation { color: #465575; margin: 17px 0; line-height: 1.5; font-size: 18px }
+.incident {
+  color: #101932; background: #fff; overflow: hidden; border-radius: 18px;
+  box-shadow: 0 10px 32px #223a7009, 0 0 0 1px #dfe5f1;
+}
+.incident .capture, .incident .owner, .rolloutNote { display: flex; align-items: center; gap: 13px; justify-content: space-between }
+.incident .capture { padding: 19px 28px; color: white; background: #101a34; flex-wrap: wrap }
+.capture small, .eventId, .owner .logic { font: 500 13px/1.5 ui-monospace, monospace }
+.capture small { display: block; color: #76efd8; letter-spacing: .04em }
+.capture strong { font-weight: 600; font-size: 19px; display: block }
+.capture .eventId { color: #c6d4ec }
+.capture .rollback { padding: 9px 15px; background: #253659; color: white; font-size: 15px }
+.capture .rollback:not(:disabled):hover { background: #344c7d }
+.stages button { padding: 6px 14px; font-size: 15px }
+.stages button:hover { background: #f5f8ff }
+.incident .sessions { display: grid; grid-template-columns: 1fr 1fr }
+.incident .account { padding: 26px 29px; min-width: 0 }
+.account + .account { border-left: 1px solid #dfe5f1 }
+.incident .owner { font-size: 19px; letter-spacing: -.03em; gap: 10px; flex-wrap: wrap }
+.owner .logic { margin-left: auto; color: #465f8a; letter-spacing: 0 }
+.incident .avatar {
+  background: #e4ecff; color: #2147cb; font-size: 15px;
+  width: 32px; height: 32px; border-radius: 50%;
+  display: inline-grid; place-items: center; font-weight: 700;
+}
+.account + .account .avatar { background: #daf7ef; color: #016151 }
+.incident .workspace { margin-top: 20px; font-size: 16px; display: grid; gap: 7px; line-height: 1.45; min-height: 59px; color: #465575 }
+.workspace .broken { color: #b03d24; font-size: 18px }
+.files { display: flex; flex-wrap: wrap; gap: 6px }
+.files code { font: 14px/1.4 ui-monospace, monospace; background: #eff3fa; border-radius: 5px; padding: 4px 8px; color: #273e67 }
+.files code:first-child { background: #e4ecff; color: #2147cb }
+.account input, .incident .apply { box-sizing: border-box; margin-top: 18px; border-radius: 9px; width: 100%; min-height: 46px; padding: 10px 14px; font: inherit; font-size: 16px }
+.incident .apply { color: #fff; background: var(--action); font-weight: 650 }
+.incident .apply:hover { background: #173acc }
+.account input { color: #101932; background: #f8faff; border: 1px solid #cad5eb }
+.incident input::placeholder { color: #5f6e8a }
+.rolloutNote { color: #53607a; font-size: 15px; line-height: 1.45; padding: 15px 29px; border-top: 1px solid #dfe5f1 }
+.rolloutNote button { color: #2147cb; background: none; padding: 4px 0; white-space: nowrap }
+.rolloutNote button:hover { text-decoration: underline }
+.rollout button:disabled { cursor: default; opacity: .6 }
+@media (max-width: 820px) {
+  .incident .capture, .incident .account, .rolloutNote { padding: 20px }
+  .incident .owner { font-size: 18px }
+  .owner .logic { font-size: 12px }
+  .incident input { font-size: 15px }
+}
+@media (max-width: 760px) {
+  .rollout .switches { display: flex }
+  .switches button { flex: 1; padding: 9px 5px; font-size: 14px }
+  .rollout .explanation { font-size: 16px; margin: 14px 0 }
+  .incident .capture, .rolloutNote { flex-wrap: wrap; gap: 8px }
+  .capture strong { font-size: 17px }
+  .capture .eventId { width: 100%; font-size: 12px }
+  .incident .sessions { grid-template-columns: 100% }
+  .account + .account { border-left: none; border-top: 1px solid #dfe5f1 }
+  .incident .workspace { margin-top: 12px; min-height: 0 }
+  .incident input { font-size: 16px }
+  .incident .stages { display: flex; width: 100% }
+  .stages button { flex: 1; padding: 7px 5px }
+}
+@media (max-width: 380px) {
+  .incident .capture, .incident .account, .rolloutNote { padding: 16px }
+  .switches button { font-size: 12px }
+  .incident input::placeholder, .files code { font-size: 13px }
+}
+.plan { display: grid; grid-template-columns: 1fr 1fr; background: #f6f9ff; border-bottom: 1px solid #dfe5f1 }
+.plan > div { padding: 22px 29px; min-width: 0 }
+.controls label, .controls .untouched, .planActions { display: flex; align-items: center; gap: 10px }
+.controls label { font-weight: 600; cursor: pointer }
+.controls b, .controls span:last-child { margin-left: auto }
+.controls b { color: #2147cb }
+.controls code, .controls span:last-child { font: 14px ui-monospace, monospace }
+.controls span:last-child, .untouched { color: #53607a }
+.controls .untouched { padding: 10px 0 0 28px }
+.controls input { min-height: 0; margin: 0; padding: 0; accent-color: #244ffa; cursor: pointer }
+.controls input[type=range] { display: block; width: 100%; margin: 10px 0 }
+.controls input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0 }
+.controls label:has(input), .prospect { margin-top: 14px }
+.controls small { display: block; color: #53607a; margin-top: 3px; font-size: 14px; font-weight: 400 }
+.population { display: grid; grid-template-columns: repeat(20,1fr); gap: 4px; max-width: 354px; min-height: 61px; margin: 9px 0 }
+.population span { background: #d9e2f4; border-radius: 2px; height: 9px }
+.population .on { background: #244ffa }
+.impact small { color: #53607a; line-height: 1.35; display: block }
+.prospect { display: flex; gap: 7px 22px; flex-wrap: wrap; font-size: 15px }
+.prospect strong { margin-right: 4px }
+.delta { font-size: 14px; margin-top: 7px; color: #465575 }
+.planActions { margin-top: 12px; flex-wrap: wrap }
+.planActions textarea { width: 100%; border: 1px solid #cad5eb; color: #273e67; background: white; border-radius: 8px; padding: 8px }
+.planActions button { padding: 8px 12px; font-size: 14px; color: #2147cb; background: #e4ecff }
+.planActions button:first-child { color: white; background: var(--action) }
+.planActions button:not(:disabled):hover { color: white; background: #173acc }
+@media (max-width: 820px) { .plan > div { padding: 20px } }
+@media (max-width: 760px) {
+  .plan { grid-template-columns: 100% }
+  .plan .impact { padding-top: 6px }
+  .plan > div { padding: 16px }
+  .controls code, .controls span:last-child, .planActions button { font-size: 13px }
+}

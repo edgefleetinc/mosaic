@@ -1,70 +1,15 @@
-import { resolve } from 'node:path'
-import { normalizePath } from 'vite'
-import { checkContracts } from './contracts.js'
+import { publicModules, tileInputs } from './compiler.js'
 import { guardPrivateFiles, privateBuild, runtimeSource } from './private-build.js'
-import { sibling, token } from './protocol.js'
+import { sibling } from './protocol.js'
 
 const prefix = '\0mosaic:'
-const quote = JSON.stringify
 
 function compile(root, options) {
-  const path = file => normalizePath(resolve(root, file))
-  const entries = new Map()
-  const ids = new Set()
-  const files = new Set()
-  const tiles = options.privateTiles ?? options.publicTiles
-  if (!tiles || (options.privateTiles && options.publicTiles)) {
-    throw new Error('Choose either privateTiles or publicTiles')
-  }
-  for (const { file, id, revision, slot } of tiles) {
-    const tile = path(file)
-    const match = tile.match(sibling)
-    if (!match) throw new Error(`Expected a .user.KEY or .org.KEY sibling: ${tile}`)
-    if (![id, revision].every(value => typeof value === 'string' && token.test(value))) {
-      throw new Error('Supply opaque tile IDs and revisions')
-    }
-    if (files.has(tile) || ids.has(id)) throw new Error(`Duplicate Mosaic tile: ${tile}`)
-    ids.add(id)
-    const [, scope, key, append, extension] = match
-    if (append && (!options.privateTiles || typeof slot !== 'string' || !slot)) {
-      throw new Error('Append tiles need a private slot name')
-    }
-    if (!append && slot !== undefined) throw new Error('Only append tiles have slots')
-    const base = tile.slice(0, -match[0].length) + extension
-    const group = entries.get(base) ?? []
-    group.push({ tile, slot, metadata: { scope, key, id, revision } })
-    entries.set(base, group)
-    if (!slot) files.add(base)
-    files.add(tile)
-  }
-
-  const contracts = checkContracts(root, files)
-  if (options.privateTiles) return privateBuild(root, options, entries, contracts)
-  const output = new Map()
-  for (const [base, group] of entries) {
-    const lines = [
-      'import { dispatch } from "@edgecode/mosaic"',
-      `import { context } from ${quote(path(options.context))}`,
-      `import * as original from ${quote(base)}`,
-      `export * from ${quote(base)}`,
-    ]
-    const symbols = new Map()
-    group.forEach(({ tile, metadata }, index) => {
-      lines.push(`import * as t${index} from ${quote(tile)}`)
-      for (const name of contracts.check(base, tile)) {
-        const variants = symbols.get(name) ?? []
-        variants.push(`{...${quote(metadata)},implementation:t${index}[${quote(name)}]}`)
-        symbols.set(name, variants)
-      }
-    })
-    for (const [name, variants] of symbols) {
-      const local = 'override' + lines.length
-      lines.push(`const ${local} = dispatch(context, original[${quote(name)}], [${variants.join(',')}], ${/^[A-Z]/.test(name)})`)
-      lines.push(`export { ${local} as ${name} }`)
-    }
-    output.set(prefix + base, lines.join('\n'))
-  }
-  return { modules: output, privateFiles: new Set() }
+  const inputs = tileInputs(root, options)
+  if (options.privateTiles) return privateBuild(root, options, inputs.entries, inputs.contracts)
+  const modules = new Map()
+  for (const [base, source] of publicModules(inputs)) modules.set(prefix + base, source)
+  return { modules, privateFiles: new Set() }
 }
 
 export function mosaic(options) {

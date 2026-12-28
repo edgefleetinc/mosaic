@@ -10,4 +10,5 @@ coverage/
 .DS_Store
 .wrangler/
 .tanstack/
+.expo/
 examples/tanstack/src/routeTree.gen.ts

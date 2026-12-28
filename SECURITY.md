@@ -8,4 +8,8 @@ Mosaic tiles are trusted application code. Keep access control on the server and
 
 The base application must be safe for every user. Clients can force base-only mode. Recheck access for all business operations, even when an extra step appears mandatory in the UI. A recipient can read delivered JavaScript. Keep secrets and security decisions on the server.
 
+Expo, Electron and the public site bundle all registered variants. Never use an alias or a rollout bucket as proof of identity. Verify JWTs with trusted issuer settings before reading the subject. Enforce current membership, revocation, release and explicit permissions server-side. Clear selections on account changes. Treat the offline preview's input lists, single-user rules, membership masks and small-population reports as sensitive.
+
+The examples create disposable identities and allow local changes to synthetic grants. Never deploy their login, preview or operator routes, renderer control channel or browser issuer as authentication. Restrict Electron IPC to the trusted top-level frame, keep the sandbox and context isolation enabled and avoid exposing credentials or raw IPC in preload. Never execute JavaScript supplied by a selection response.
+
 Static hosting is appropriate only for intentionally public variants or the client assets of a private build. Never publish the server catalog, maps, source tree or assignment store. Keep tiles and their helpers outside public directories, automatic route discovery and arbitrary copy plugins. The compiler checks supported Vite imports and assets. Audit final deployment output independently, including any transforms or copies applied after the build.

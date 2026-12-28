@@ -1,20 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { mosaic } from '@edgecode/mosaic/vite'
+import catalog from '../examples/rollouts/catalog.json' with { type: 'json' }
 
-const stems = ['queue', 'followUp']
-const publicTiles = stems.flatMap(stem => ['org.o2', 'user.u7'].map(scope => ({
-  file: `src/examples/${stem}.${scope}.tsx`,
-  id: `${stem}_${scope.split('.')[0]}`,
-  revision: 'r_1',
-})))
-
-// Display the exact six public source files, independently of minification.
-const examples = [...stems.map(stem => `src/examples/${stem}.tsx`), ...publicTiles.map(t => t.file)]
+const folder = '../examples/rollouts/'
+const publicTiles = catalog.tiles.map(t => ({ ...t, file: folder + t.file }))
+// Show only the reviewed public examples, independently of minification.
+const examples = ['restore.ts', 'restore.user.s1.ts', 'extensions.user.s1.ts', 'selection.mjs', 'policies.mjs', 'catalog.json']
+  .map(file => folder + file)
 
 export default defineConfig({
   plugins: [
-    mosaic({ context: 'src/context.ts', publicTiles }),
+    mosaic({ context: folder + 'context.ts', publicTiles }),
     {
       name: 'mosaic-social-card',
       buildStart() {

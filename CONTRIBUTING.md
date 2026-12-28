@@ -1,17 +1,21 @@
 # Contributing to Mosaic
 
-Mosaic is an experimental Vite plugin. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
+Mosaic is an experimental project for Vite and Metro. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
 
 Use Node.js 24, npm and Chrome. CI runs the following checks without service credentials.
 
 ```sh
 npm ci
 npm test
+npm run preview:rollout -- examples/rollouts/canary.json
 npm run build && npm run test:site
 npm run build:tanstack && npm run test:tanstack
+npm run build:expo && npm run test:expo
+npx --no install-electron
+npm run build:electron && npm run test:electron
 ```
 
-Use `npm run dev` for the public site and `npm run demo:tanstack` for the private delivery fixture. Keep all sample data synthetic. Check Markdown links, parse JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
+Use `npm run dev` for the public site and `npm run demo:tanstack` for the private delivery fixture. Expo tests inspect exported Hermes bundles and exercise the web app. Follow the [Expo walkthrough](examples/expo/README.md) to verify native behavior. Electron tests launch a sandboxed desktop window on macOS CI. Keep all sample data synthetic. Check Markdown links, parse JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
 
 Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Verify with `npm run test:site -- https://mosaic.edgecode.dev/`. Never upload the example's server build or expose its local session switcher.
 

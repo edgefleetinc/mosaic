@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Mosaic Rollouts",
+    "slug": "mosaic-rollouts",
+    "version": "1.0.0",
+    "platforms": ["ios", "android", "web"],
+    "userInterfaceStyle": "light",
+    "web": { "bundler": "metro" }
+  }
+}

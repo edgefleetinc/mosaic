@@ -1,0 +1,4 @@
+{
+  "rule": { "kind": "canary", "key": "restore-canary", "percent": 10 },
+  "allowed": ["t_17", "t_18"]
+}

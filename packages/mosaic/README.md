@@ -1,15 +1,78 @@
-# Mosaic for Vite
+# Mosaic for Vite and Metro
 
-Mosaic is an experimental workspace package for Vite 8, TypeScript 5.9 and React 19. Use Node.js 24 and run `npm ci` at the repository root. The package is unpublished. The [TanStack Start walkthrough](../../examples/tanstack/README.md) is the quickest way to try the complete private flow.
+Mosaic is an experimental workspace package for Vite 8 or Metro 0.88, TypeScript 5.9 and React 19. Use Node.js 24 and run `npm ci` at the repository root. The package is unpublished. Try [Expo](../../examples/expo/README.md), [Electron](../../examples/electron/README.md) or the [TanStack Start private flow](../../examples/tanstack/README.md).
 
 Pick one mode per build.
 
 | Mode | Selection | What a browser can download |
 | --- | --- | --- |
-| `publicTiles` | Host's synchronous context | All registered variants, helpers and selector aliases |
+| `publicTiles` | Vite or Metro and a client-side context | All registered variants, helpers and selector aliases |
 | `privateTiles` | Node server, with current host authorization | The base bundle plus the modules authorized for that session |
 
 The public client still contains the paths and export names of affected base modules, such as `orders.tsx`, `rank` and `Status`. Keep those names public. The selector index, private implementations and private helper code stay in the server build until the server authorizes delivery of specific modules.
+
+## Public variants
+
+Register only the reviewed TypeScript files you want to make selectable. This Vite configuration targets the browser or an Electron renderer. For Metro pass the same options to [`withMosaic(config, options)`](../../examples/expo/README.md#add-it-to-an-expo-project). Keep Vite out of the native bundle.
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import { mosaic } from '@edgecode/mosaic/vite'
+import catalog from './catalog.json'
+
+export default defineConfig({
+  plugins: [mosaic({ context: 'src/context.ts', publicTiles: catalog.tiles })],
+})
+```
+
+Use a [catalog](../../examples/rollouts/catalog.json) with `file` paths relative to the bundler's project root. Set the same release ID on the server and client. Name the tile `restore.user.s1.ts` beside `restore.ts` and export just [the replacement](../../examples/rollouts/restore.user.s1.ts). Keep importing from `./restore`. The unit of assignment is one tile. For independent changes, separate the affected functions into distinct base modules and siblings.
+
+```ts
+// src/context.ts
+import { createBundledContext } from '@edgecode/mosaic/bundled'
+import catalog from '../catalog.json'
+
+export const context = createBundledContext({
+  release: catalog.release, available: catalog.tiles, timeout: 5000,
+})
+```
+
+```ts
+// At login or on an assignment refresh, before using the selected code
+import { context } from './context'
+import { inspectOverride } from '@edgecode/mosaic'
+import { restoreTabs } from './restore'
+
+await context.refresh(async signal => {
+  const response = await fetch('/selection', { method: 'POST', credentials: 'same-origin', signal })
+  if (!response.ok) throw new Error('Selection unavailable')
+  return response.json()
+})
+const active = inspectOverride(restoreTabs)
+// null for base, or { id: 't_17', revision: 'r_1', scope: 'user' }
+```
+
+The server verifies the session, checks current grants and returns JSON `null` for base or a selection with a future `expiresAt` in Unix milliseconds. A matching alias and exact ID and revision are required. See the [JWT walkthrough](../../examples/rollouts/README.md#verify-the-identity-on-your-server) and [executable resolver](../../examples/rollouts/selection.mjs).
+
+- `refresh` synchronously clears the previous selection and aborts earlier loads. The default timeout is 10 seconds. The context ignores late results. A malformed, stale, unavailable or incompatible response falls back to base. Pass `available` for all-or-nothing catalog validation.
+- Call `context.clear()` on logout. Refresh at login, account and membership changes, app resume and explicit rollback. Neither revocation nor expiry can undo completed work. Keep a context per client session. Never share mutable selection state across SSR requests.
+- Use `useSyncExternalStore(context.subscribe, context.getSnapshot)` to observe `loading`, `base`, `ready`, `expired` and `fallback`. Gate startup on selection if base code must not run during loading. Expiry returns subsequent calls to base.
+- `inspectOverride(fn)` reads the current selection for a compiled public export. Base or unregistered functions return `null`. For two simultaneous sessions in one JS runtime, `bindContext(fn, secondContext)` returns a separately bound function. The [example](../../examples/rollouts/useRollout.ts) uses it for the control session.
+- A plain `MosaicContext` with `current: () => ({ user: 's1' })` selects all matching public exports by alias. Only use that form when the whole alias is the desired scope. The bundled context uses explicit grants. A user override wins over an organization override, then base.
+
+## Plan and inspect rollouts
+
+Use `createRollout({ rule, allowed }, available)` from `@edgecode/mosaic/rollout` with a trusted catalog of eligible IDs and revisions and the operator's exact list of tile IDs. An unknown or duplicate ID rejects the plan. A disabled rule or an empty list selects nobody.
+
+| Rule | Subjects receiving the selected tiles |
+| --- | --- |
+| `{ kind: 'user', subject: 'user_290' }` | Exact verified subject |
+| `{ kind: 'canary', key: 'restore-canary', percent: 10 }` | Buckets below 10, stable as the threshold expands |
+| `{ kind: 'experiment', key: 'restore-ab' }` | B arm of a stable 50/50 split. A keeps base. |
+| `null` | Nobody |
+
+`await rollout.resolve(verifiedSubject)` returns the allowed IDs and revisions or `null`. Enforce current permissions independently before granting code. To compare against a previous plan, call `await rollout.preview(subjects, previousRollout)`. It deduplicates by subject, reports affected, added, changed and removed counts, and returns a mask in first-seen order. Keep the mask on an authorized surface. See [the JSON format and local CLI](../../examples/rollouts/README.md#preview-a-plan). The [Electron bridge](../../examples/electron/README.md) restricts session reads to the trusted main frame.
 
 ## Private delivery
 
@@ -140,31 +203,6 @@ export const startInstance = createStart(() => ({
 
 Keep server output and source maps private. Reserve `/_mosaic/` for the Node handler and `__mosaic_base` for recovery. Use same-origin HTTPS with secure session cookies, allow same-origin scripts and fetches in CSP, and bypass static caching, prerendering and service workers for personalized responses. Never expose a private source tree under the public application's dev or static server.
 
-## Public variants
-
-For explicitly public implementations, register a context module exporting a synchronous getter.
-
-```ts
-mosaic({
-  context: 'src/context.ts',
-  publicTiles: [
-    { file: 'src/examples/queue.org.o2.tsx', id: 't_1', revision: 'r1' },
-    { file: 'src/examples/queue.user.u7.tsx', id: 't_2', revision: 'r1' },
-  ],
-})
-```
-
-```ts
-// src/context.ts
-import type { MosaicContext } from '@edgecode/mosaic'
-
-export const context: MosaicContext = {
-  current: () => ({ org: 'o2', user: 'u7' }),
-}
-```
-
-The host owns the selection and triggers a render on changes. Keep the context independent of overridden modules. The [homepage](../../site/src/context.ts) uses browser-only state. Never use shared mutable selection for SSR. Public mode supports replacement and inheritance.
-
 ## Failure handling and Signal
 
 Pass `onFailure: signalReporter(Sentry)` to `withMosaic` and `hydrateMosaic`, or to your public context. Import `signalReporter` from `@edgecode/mosaic/signal` and supply the host's configured Sentry-compatible SDK. The [example recorder](../../examples/tanstack/src/diagnostics.ts) works offline. See the [Signal contract](../../docs/signal.md) for supported fields and remaining work.
@@ -177,4 +215,4 @@ Pass `onFailure: signalReporter(Sentry)` to `withMosaic` and `hydrateMosaic`, or
 
 Treat every tile as reviewed application code. Use pure synchronous functions and React function components. Avoid overloads, classes, default replacements, re-export barrels, side effects, self-imports and mutable module state. Internal calls in the defining file retain local bindings. Private tiles support static relative TypeScript helpers, React, its JSX runtime and `mosaic:original`. Use separate helper files for public code. Unsupported dependencies, dynamic imports and direct tile imports fail the build.
 
-The server includes all configured factories. Changing grants requires no rebuild. New code requires another build. The same-origin delivery path trusts the host and TLS. Digest-addressed filenames identify the emitted bytes. Independent signature verification, server-side assignment storage, audit history, source map upload and rollback tooling remain future work.
+The server includes all configured private factories. Changing grants requires no rebuild. New code requires another build. The same-origin delivery path trusts the host and TLS. Digest-addressed filenames identify the emitted bytes. Independent signature verification, persistent assignment storage, audit history, source map upload and production rollback tooling remain future work.

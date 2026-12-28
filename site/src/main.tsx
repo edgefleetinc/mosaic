@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/hanken-grotesk'
 import '@fontsource/instrument-serif/latin-400-italic.css'
@@ -8,29 +9,51 @@ import './style.css'
 
 const repo = 'https://github.com/edgefleetinc/mosaic'
 const docs = repo + '/blob/main/docs/spec.md'
-const example = repo + '/tree/main/examples/tanstack'
-const entries = repo + '/blob/main/examples/tanstack/src/'
-const setup = `git clone ${repo}.git
+const platforms = {
+  Expo: {
+    directory: 'expo', command: 'expo',
+    body: 'Run the same rollouts in Expo Go on an iOS simulator or Android emulator. Metro compiles both variants. A local server verifies the JWT and returns the selection.',
+  },
+  Electron: {
+    directory: 'electron', command: 'electron',
+    body: 'Launch a sandboxed desktop app. The main process owns two signed sessions. The renderer gets a narrow view of each selection through the preload bridge.',
+  },
+  'TanStack Start': {
+    directory: 'tanstack', command: 'tanstack',
+    body: 'Try private delivery in a separate TanStack Start example. Inspect the network as the Node server authorizes the document, manifest and private modules for each session.',
+  },
+  'CLI': {
+    directory: 'rollouts', command: 'rollouts',
+    body: 'Preview the 10% canary against the same 100 synthetic accounts. To try your own settings, copy a plan from the canary editor, save it locally and substitute its path.',
+  },
+}
+
+function Run() {
+  const [platform, setPlatform] = useState<keyof typeof platforms>('Expo')
+  const { directory, command, body } = platforms[platform]
+  const setup = `git clone ${repo}.git
 cd mosaic
 npm ci
-npm run demo:tanstack`
-
-function TanStack() {
+npm run ${command === 'rollouts' ? 'preview:rollout -- examples/rollouts/canary.json' : 'demo:' + command}`
   const splitAt = setup.indexOf('edgefleetinc')
-  return <section id="tanstack" aria-label="Private delivery">
+  return <section id="run" aria-label="Run locally">
     <div>
-      <div className="eyebrow">TanStack Start <span> / </span> Node.js 24</div>
-      <h2>Deliver code to one account</h2>
-      <p>Run a dispatch desk locally. Switch to Cold packing to prioritize chilled orders and add a gel-pack check. Export the queue as CSV to see the same ranking run in a TanStack server function.</p>
-      <a href={example}>Read the walkthrough ↗</a>
+      <div className="eyebrow">Node.js 24 <span> / </span> MIT</div>
+      <h2>Run it locally</h2>
+      <div className="sourceTabs" role="group" aria-label="Platform">
+        {(Object.keys(platforms) as (keyof typeof platforms)[]).map(name =>
+          <button key={name} aria-pressed={platform === name} onClick={() => setPlatform(name)}>{name}</button>)}
+      </div>
+      <p>{body}</p>
+      <a href={repo + '/tree/main/examples/' + directory}>Read the {platform} walkthrough ↗</a>
     </div>
     <div className="editor">
-      <div className="label">Terminal <Copy code={setup} label="Copy commands" /></div>
+      <div className="label">Terminal <Copy key={command} code={setup} label="Copy commands" /></div>
       <pre><code>{setup.slice(0, splitAt)}<wbr />{setup.slice(splitAt)}</code></pre>
       <div className="sources">
-        <a href={entries + 'server.ts'}>Server entry ↗</a>
-        <a href={entries + 'client.tsx'}>Client entry ↗</a>
-        <a href={example + '/src/shipping'}>Tiles ↗</a>
+        <a href={repo + '/tree/main/packages/mosaic'}>Plugin guide ↗</a>
+        <a href={repo + '/blob/main/docs/signal.md'}>Signal ↗</a>
+        <a href={docs}>Specification ↗</a>
       </div>
     </div>
   </section>
@@ -48,21 +71,21 @@ function App() {
   return <>
     <header>
       <a href="#" className="brand"><img src={logo} alt="" width="34" />Mosaic</a>
-      <nav><a href="#demo">Examples</a><a href="#tanstack">TanStack Start</a><a href={docs}>Specification</a><GitHub /></nav>
+      <nav><a href="#demo">Examples</a><a href="#run">Run locally</a><a href={docs}>Specification</a><GitHub /></nav>
     </header>
     <main>
       <section className="hero">
         <div className="intro">
-          <div className="eyebrow">Open source <span> / </span> Vite plugin</div>
-          <h1>One codebase.<br/><em>Made personal.</em></h1>
-          <p>Override functions and React components for individual users or entire organizations. Keep a single deployment.</p>
+          <div className="eyebrow">Open source <span> / </span> Vite + Metro</div>
+          <h1>Ship a change.<br/><em>Pick who runs it.</em></h1>
+          <p>Ship a hotfix to one verified user. Pick the functions to change, preview a canary release or run an A/B test. Keep the same imports in your app.</p>
           <div className="actions"><a className="primary" href="#demo">Try the examples <span>↓</span></a>
             <a href={repo + '#run-locally'}>Get started <span>↗</span></a></div>
         </div>
         <Artwork />
       </section>
       <Demo repo={repo} />
-      <TanStack />
+      <Run />
     </main>
     <footer><a href="https://edgecode.dev">An Edgecode project ↗</a>
       <a href={repo + '/blob/main/LICENSE'}>MIT License</a>

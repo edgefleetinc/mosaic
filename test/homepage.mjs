@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
+import { readFile } from 'node:fs/promises'
+import { exerciseRollouts } from './rollouts.mjs'
 
 // Verify either the local production build or the deployed homepage.
 const live = process.argv[2]
@@ -15,7 +17,11 @@ try {
       viewport: { width, height: 960 }, reducedMotion: 'reduce',
       permissions: ['clipboard-read', 'clipboard-write'],
     })
+    page.setDefaultTimeout(7000)
     const errors = []
+    page.on('request', request => {
+      if (new URL(request.url()).origin !== new URL(url).origin) errors.push('unexpected outbound request')
+    })
     page.on('pageerror', error => errors.push(error.message))
     page.on('response', response => {
       if (response.status() >= 400) errors.push([response.status(), response.url()])
@@ -23,35 +29,43 @@ try {
     await page.goto(url, { waitUntil: 'networkidle' })
     assert.equal(await page.getByRole('link', { name: 'GitHub', exact: true }).getAttribute('href'),
       'https://github.com/edgefleetinc/mosaic')
-    const first = () => page.locator('.row').first().innerText()
     const click = name => page.getByRole('button', { name, exact: true }).click()
-    assert.match(await first(), /Invoice export is empty/)
-    await click('Support team')
-    assert.match(await first(), /Login link expired/)
-    await click('On call')
-    assert.match(await first(), /Checkout is down[\s\S]*23m left/)
-    await click('Copy')
-    await page.getByRole('button', { name: 'Copied' }).waitFor()
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-      (await page.locator('#demo code').textContent()) + '\n')
-    await click('Resolve first ticket')
-    assert.match(await first(), /Login link expired/)
-    await click('Reset')
-    assert.match(await first(), /Checkout is down/)
-    await click('Sales follow-ups')
-    assert.match(await first(), /Arc & Co./)
-    await click('Sales team')
-    assert.match(await first(), /Terra Labs/)
-    await click('Mark contacted')
-    assert.match(await first(), /Arc & Co./)
-    await click('Default')
-    assert.match(await first(), /Fieldwork/)
-    await click('Copy commands')
-    await page.locator('#tanstack').getByRole('button', { name: 'Copied' }).waitFor()
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
-      'git clone https://github.com/edgefleetinc/mosaic.git\ncd mosaic\nnpm ci\nnpm run demo:tanstack\n')
-    assert.equal(await page.getByRole('link', { name: /Read the walkthrough/ }).getAttribute('href'),
-      'https://github.com/edgefleetinc/mosaic/tree/main/examples/tanstack')
+    await exerciseRollouts(page)
+    await click('Canary')
+    await click('10%')
+    await page.getByRole('checkbox', { name: /loadExtensions/ }).check()
+    await click('Copy plan')
+    await page.locator('.plan').getByRole('button', { name: 'Copied' }).waitFor()
+    assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())), {
+      rule: { kind: 'canary', key: 'restore-canary', percent: 10 }, allowed: ['t_17', 't_18'],
+    })
+    assert.equal(await page.locator('.population .on').count(), 10)
+    await page.getByText('10 added · 0 changed · 0 back to base').waitFor()
+    await page.getByText('Live · base for everyone').waitFor()
+    assert.equal(await page.locator('.population span').count(), 100)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    for (const [name, file] of Object.entries({
+      'Base function': 'restore.ts', 'Rollout rules': 'policies.mjs', 'Verify the JWT': 'selection.mjs',
+      'Extensions': 'extensions.user.s1.ts', 'Tile catalog': 'catalog.json', 'Hotfix': 'restore.user.s1.ts',
+    })) {
+      await click(name)
+      const source = (await readFile('examples/rollouts/' + file, 'utf8')).trim()
+      assert.equal(await page.locator('#source pre code').textContent(), source)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+      await click('Copy')
+      await page.locator('#source').getByRole('button', { name: 'Copied' }).waitFor()
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), source + '\n')
+    }
+    for (const [name, command] of [['Expo', 'expo'], ['Electron', 'electron'], ['TanStack Start', 'tanstack'], ['CLI', 'rollouts']]) {
+      await click(name)
+      await click('Copy commands')
+      await page.locator('#run').getByRole('button', { name: 'Copied' }).waitFor()
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+        'git clone https://github.com/edgefleetinc/mosaic.git\ncd mosaic\nnpm ci\nnpm run ' +
+          (name === 'CLI' ? 'preview:rollout -- examples/rollouts/canary.json' : 'demo:' + command) + '\n')
+      assert.equal(await page.getByRole('link', { name: /walkthrough/ }).getAttribute('href'),
+        'https://github.com/edgefleetinc/mosaic/tree/main/examples/' + command)
+    }
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://mosaic.edgecode.dev/')
     const social = new URL(await page.locator('meta[property="og:image"]').getAttribute('content'))
     assert.equal(social.href, 'https://mosaic.edgecode.dev/social.png')
@@ -59,11 +73,15 @@ try {
       const image = await page.request.get(new URL(social.pathname, url).href)
       assert.equal(image.status(), 200)
       assert.match(image.headers()['content-type'], /^image\/png/)
+      for (const [example, expected] of [['canary', '0 of 100 sample accounts'], ['ab', 'B · last file'], ['other', 'Startup failed']]) {
+        await page.goto(new URL('?example=' + example + '#demo', url).href)
+        await page.getByText(expected, { exact: true }).waitFor()
+      }
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
     assert.deepEqual(errors, [])
     await page.close()
-    console.log('Verified both workflows and TanStack setup at', width)
+    console.log('Verified three rollouts, scope controls, source and setup at', width)
   }
 } finally {
   await browser.close()

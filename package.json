@@ -7,20 +7,32 @@
     "url": "git+https://github.com/edgefleetinc/mosaic.git"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "examples/expo"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "build": "tsc --noEmit -p site && vite build site && node site/notices.mjs",
     "dev": "vite site",
     "preview": "vite preview site",
+    "preview:rollout": "mosaic preview examples/rollouts/catalog.json examples/rollouts/subjects.json",
     "test:site": "node test/homepage.mjs",
     "build:tanstack": "cd examples/tanstack && vite build && tsc --noEmit",
     "demo:tanstack": "npm run build:tanstack && node examples/tanstack/serve.mjs",
-    "test:tanstack": "node --test --test-timeout=30000 test/tanstack.mjs"
+    "test:tanstack": "node --test --test-timeout=30000 test/tanstack.mjs",
+    "build:expo": "cd examples/expo && tsc --noEmit && expo export --platform all --max-workers 3",
+    "demo:expo": "node examples/expo/start.mjs",
+    "demo:expo:web": "npm run build:expo && node examples/expo/api.mjs",
+    "test:expo": "node --test --test-timeout=30000 test/expo.mjs",
+    "build:electron": "cd examples/electron && tsc --noEmit && vite build",
+    "demo:electron": "npm run build:electron && electron examples/electron/main.mjs",
+    "test:electron": "node --test --test-timeout=30000 test/electron.mjs"
   },
   "engines": {
     "node": ">=22.13"
+  },
+  "overrides": {
+    "minimatch": "11.0.28"
   },
   "devDependencies": {
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
@@ -32,6 +44,8 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "jose": "^6.3.1",
     "playwright-core": "^1.66.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

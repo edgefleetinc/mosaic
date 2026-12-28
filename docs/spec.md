@@ -1,10 +1,10 @@
 # Edgecode Mosaic specification
 
-Draft · v0.2 · [Signal integration](signal.md) · [Working TanStack Start example](../examples/tanstack/README.md)
+Draft · v0.3 · [Rollout walkthrough](../examples/rollouts/README.md) · [Signal integration](signal.md) · [Private delivery](../examples/tanstack/README.md)
 
 ## Implementation status
 
-The Vite prototype implements public replacement and private delivery with Node, React and TanStack Start. It compiles an explicit file list, uses the host's request-time grants and embeds browser modules in the private server build. The [plugin guide](../packages/mosaic/README.md) documents the current API. A persistent assignment registry, publishing, audited rollback, private map uploads and independent tile builds remain design targets.
+Vite and Metro compile typed replacements from an explicit list of sibling files. The public runtime can activate specific tiles for one verified user, a percentage of accounts or one experiment arm. A local CLI and an interactive editor preview a plan before activation. The Vite adapter also supports private delivery with Node, React and TanStack Start. The [plugin guide](../packages/mosaic/README.md) documents the current API. A persistent assignment registry, publishing, audited rollback, private map uploads and independent tile builds remain design targets.
 
 ## Product boundary
 
@@ -51,7 +51,22 @@ The user's tile omits `Status`, so it inherits the team's pickup label. A separa
 
 The host declares a slot with `<MosaicSlot name="chilled" />` and registers the corresponding append file with `slot: "chilled"` in Vite. The slot stem needs no base file. Only append files use a default component. Additions require an insertion point. A new export in a replacement file is a build error. Reject duplicate replacements at equal priority. A wrapper may call the next implementation zero or more times and owns the consequences. Restrict the MVP to pure synchronous functions and React components without module-level effects. Exclude mutations, security decisions, default-export replacements, arbitrary statements and implicit interception of calls within the defining module.
 
-## Compiler and runtime
+## Scope and rollout management
+
+The developer defines the smallest independently selectable change in source. One tile replaces a subset of named exports in one base file. Keep exports that must change together in the same tile. Split independent behaviors into separate modules with distinct tile IDs. At runtime the operator chooses which reviewed tiles are allowed and which eligible accounts receive them. The host retains the final authorization decision.
+
+The [editor example](../examples/rollouts/README.md) registers `restoreTabs` and `loadExtensions` separately. They share the same selector alias. `workspaceTitle` remains unchanged. The operator can skip the damaged saved list for one account, test startup cost on healthy workspaces, or roll out one or both changes. All three strategies use the same build.
+
+1. **Verify identity.** Validate the JWT signature, algorithm, issuer, audience, token type, lifetime and nonempty subject on the server. Resolve the current membership, entitlement and rule for that release after verification. Reevaluate the rule on each refresh. A new rule can apply to a still-valid token.
+2. **Choose scope.** `createRollout` snapshots a rule and an explicit set of tile IDs against an eligible catalog. Reject invalid rules, bad revisions, unknown IDs and duplicates. A null rule, an empty set or a zero threshold grants nothing. Do not depend on a filename to enforce data permissions.
+3. **Choose audience.** An exact rule compares subjects case-sensitively. A canary hashes UTF-8 JSON `[key, subject]` using SHA-256, reads the first unsigned 32 bits in big-endian order and takes `floor(value * 100 / 2^32)`. A subject qualifies below the integer threshold in [0, 100]. An experiment uses the same algorithm with its own key and a threshold of 50 for B. Hold the key fixed for promotion and rollback. Namespace subjects if issuers overlap. Buckets approximate percentages over populations.
+4. **Preview.** Use the same matcher on a bounded, authorized population. Deduplicate subjects in first-seen order. Compare the planned tile IDs and revisions with the previous plan. Show how many subjects join, change grants, return to base or remain unaffected. The editor can display the mask for synthetic data. The local CLI prints aggregate counts only. Treat even aggregate counts as sensitive for small populations.
+5. **Apply and observe.** In the example, an operator action replaces an in-memory rule. A successful client refresh selects the matching alias and exact IDs and revisions. `inspectOverride` reports the current public dispatch decision without running code. Distinguish granted, selected and actually executed code. Collect exposures and outcomes separately for real experiments.
+6. **Revert.** Disable the rule or restore the previous plan and refresh affected sessions. The bundled context synchronously clears on refresh and logout, ignores late responses, enforces expiry on dispatch and falls back to base on timeout or incompatibility. The host must notify open clients to refresh promptly. A rollback changes future calls and cannot repair data or undo side effects.
+
+The shipped examples have a local operator interface. Production writes, durable history and concurrency control are still host responsibilities. Use the lifecycle below for private server-backed delivery.
+
+## Compiler and runtime for private delivery
 
 1. Register `mosaic()` from `@edgecode/mosaic/vite` in Vite. List the eligible sibling files and slots. Keep them outside route generation, reject public globs and direct imports of siblings, and normalize aliases and relative imports through Vite's resolver. Keep tile modules out of public output. Fail on a bypass in a supported import form.
 2. Use the host TypeScript project to distinguish runtime exports from types. Check each override against the original callable or component type with assignment checks under strict settings. Reject unsupported constructs at eligible boundaries with a file, export and remedy. Generate stable target IDs from project-relative module and export names. A rename requires an explicit migration.
@@ -101,7 +116,7 @@ The host currently owns grants and revocation. The following operations describe
 - **Roll back.** Restore a previous compatible assignment or disable it. Preserve unrelated assignments and history. New requests observe the change immediately after commit. Open documents keep already loaded code until reload. Deny subsequent private fetches against a superseded assignment, including lazy chunks. On denial during hydration, discard the document and retry once in base-only mode. Rollback cannot retract downloaded code.
 - **Upgrade.** Recheck active tiles against a new host release in CI. Block promotion on incompatible tiles until repaired or explicitly disabled. Retain artifacts and maps for the supported rollback window.
 
-Proposed CLI verbs are `mosaic inspect`, `preview`, `check`, `publish` and `rollback`. Inspect explains each winning export, inherited implementation, slot order and rejection reason. Production writes require an explicit project, environment, assignment, expected version and authenticated operator. Signal read access cannot authorize a write.
+The read-only [`mosaic preview` command](../examples/rollouts/README.md#preview-a-plan) compares local JSON plans against a catalog and subject list. Proposed CLI verbs include `inspect`, `check`, `publish` and `rollback`. Inspect would explain each winning export, inherited implementation, slot order and rejection reason. Production writes require an explicit project, environment, assignment, expected version and authenticated operator. Signal read access cannot authorize a write.
 
 ## Delivery and acceptance
 
@@ -118,9 +133,10 @@ Signal instrumentation starts with phase 1. The project release suite exercises 
 
 Keep the contract, assignment semantics, diagnostic IDs and Signal fields portable. Each adapter controls which operations it supports and rejects unsupported ones at build time.
 
-- **Electron** can reuse the Vite renderer. Keep Node integration off, isolate contexts and limit preload APIs. No remote main-process overrides.
-- **Expo / React Native** needs Metro discovery and a generated registry. Start with precompiled variants. Treat compatible OTA releases as whole application updates subject to store policy. Exercise offline startup and account switching.
-- **Swift / SwiftUI** can generate typed registries with macros and a build tool. **Kotlin / Compose** can use KSP and explicit dispatch boundaries. Both start with compiled implementations and a constrained schema for composing approved native widgets. Arbitrary downloaded native code is out of scope.
+- **[Electron](../examples/electron/README.md)** uses the Vite renderer and a main-owned selection. The adapter checks the owning window, frame and URL on both sides of the asynchronous read. Only a narrow preload API crosses the sandbox. No remote main-process overrides.
+- **[Expo / React Native](../examples/expo/README.md)** uses Metro 0.88 virtual modules and precompiled public variants. The resolver wraps the platform-specific result and rejects direct imports and private tiles. Test both Hermes platforms and web when upgrading Metro. Treat compatible OTA releases as whole application updates subject to store policy.
+- **Swift / SwiftUI** is feasible with an explicit protocol per replaceable behavior, typed implementations compiled into the app and a generated registry. A SwiftPM build tool or macro could check registration and an observable per-session store could refresh views. Start with a function and one view boundary. Avoid method swizzling and arbitrary downloaded code.
+- **Kotlin / Compose** is feasible with interfaces or function references and a KSP-generated registry. A session-scoped StateFlow could select a compiled implementation at a composition boundary. Test lifecycle restoration, logout and process death. Reuse server assignments and the same deterministic test vectors for both native platforms. Neither adapter is implemented.
 - **Other JS stacks** can consume the manifest and implement compiler adapters. Verify module resolution, server isolation and rendering independently before claiming support.
 
 Open decisions before independent delivery include the host ABI format, dependency sharing, key rotation and artifact retention period. Untrusted user-generated code would require a separate isolation design.

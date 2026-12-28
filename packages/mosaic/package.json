@@ -2,11 +2,24 @@
   "name": "@edgecode/mosaic",
   "version": "0.0.0",
   "private": true,
+  "description": "Typed code overrides, verified session selection and rollout previews for Vite and Metro.",
+  "homepage": "https://mosaic.edgecode.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/edgefleetinc/mosaic.git",
+    "directory": "packages/mosaic"
+  },
+  "files": ["src", "LICENSE"],
+  "bin": { "mosaic": "src/cli.js" },
   "type": "module",
   "license": "MIT",
   "exports": {
     ".": "./src/client.js",
     "./vite": "./src/vite.js",
+    "./metro": "./src/metro.js",
+    "./bundled": "./src/bundled.js",
+    "./electron": "./src/electron.js",
+    "./rollout": "./src/rollout.js",
     "./signal": "./src/signal.js",
     "./virtual": {
       "types": "./src/virtual.d.ts"
@@ -19,6 +32,9 @@
     "react": "^19.0.0",
     "typescript": "^5.9.0",
     "vite": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vite": { "optional": true }
   },
   "dependencies": {
     "esbuild": "^0.28.2"
