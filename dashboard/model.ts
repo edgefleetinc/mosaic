@@ -22,9 +22,10 @@ export type AudiencePreview = AudienceChange & {
   experiments: Preview['experiments']
 }
 export type RecordEntry = History & { operation: string, fingerprint: string, version: string }
+export type Delivery = Rollout & { version: string }
 export type Store = {
   read(): Promise<{ version: string, entries: RecordEntry[], subjects?: string[] }>
-  live?(): Promise<{ rows: Rollout[], subjects: string[] }>
+  live?(): Promise<{ rows: Delivery[], subjects: string[] }>
   append(expected: string, entry: RecordEntry, subjects?: string[]): Promise<boolean>
 }
 export type Coverage = {
@@ -52,6 +53,20 @@ export type Account = {
 export type Occurrence = {
   issue: string, event: string, tile: string, revision: string, phase?: string, outcome?: string
 }
+export type Hours = 1 | 24 | 168 | 720
+export type Metrics = {
+  calls: number, errors: number, p50: number, p95: number, p99: number, url?: string, trace?: string
+}
+export type PerformanceReport = {
+  source: 'sample' | 'local' | 'recent' | 'indexed', hours: number, readAt: number,
+  base?: Metrics, override?: Metrics, ignoredOperations?: true
+}
+export type SampleRun = (revision: number, tile: string) => PerformanceReport
+export type SignalSource = {
+  lookup(issue: string, event: string): Promise<Occurrence>
+  performance(entry: RecordEntry & Entry, tile: Tile, hours: Hours): Promise<PerformanceReport>
+  routeKey?(version: string, tile: Tile): string
+}
 export type Query =
   | { kind: 'read' }
   | { kind: 'audience', expected: string }
@@ -59,10 +74,12 @@ export type Query =
   | { kind: 'write', write: Write }
   | { kind: 'account', expected: string, subject: string, edit?: Edit }
   | { kind: 'signal', issue: string, event: string }
+  | { kind: 'performance', expected: string, revision: number, tile: string, hours: Hours }
 export type Result<Q extends Query> = Q extends { kind: 'account' } ? Account
   : Q extends { kind: 'audience' } ? AudiencePreview
   : Q extends { kind: 'preview' } ? Preview
-  : Q extends { kind: 'signal' } ? Occurrence : Board
+  : Q extends { kind: 'signal' } ? Occurrence
+  : Q extends { kind: 'performance' } ? PerformanceReport : Board
 export type Client = {
   mode: 'demo' | 'memory' | 'server'
   request<Q extends Query>(query: Q): Promise<Result<Q>>
@@ -71,6 +88,7 @@ export type Client = {
   subscribe?(listener: () => void): () => void
   resetSample?(expected: string): Promise<void>
   simulate?(account: Account): string
+  runSample?(expected: string): Promise<SampleRun>
 }
 
 export const isRollout = <T extends History>(entry: T): entry is T & Entry => entry.action !== 'audience'

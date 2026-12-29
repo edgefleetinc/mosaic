@@ -100,9 +100,10 @@ export function Signal({ board, client, inspect, select, create }: {
   return <div className="signal-grid">
     <section className="box signal-card">
       <Activity className="pulse" />
-      <h2>Find an occurrence</h2>
+      <h2>{board.signal === 'off' ? 'Measure rollout performance' : 'Find an occurrence'}</h2>
       {board.signal === 'off' ? <>
-        <p>Add a project and a read token on the server to look up occurrences. Rollouts work independently of Signal.</p>
+        <p>Connect a Signal project with performance read access and enable execution sampling in your app.
+          Compare failure rates and latency for each rollout. Issue read access also enables exact occurrence lookup.</p>
         <a href={guide + '#signal'}>Configure Signal <ArrowUpRight /></a>
       </> : <>
         <p>{sample ? 'Try a synthetic failure in restoreTabs(). This lookup stays in the sandbox.'
@@ -151,6 +152,9 @@ export function Signal({ board, client, inspect, select, create }: {
 
 export function Setup({ board, close }: { board: Board, close: () => void }) {
   const commands = 'git clone https://github.com/edgefleetinc/mosaic.git\ncd mosaic\nnpm ci\nnpm run dashboard'
+  const measured = board.signal === 'connected'
+  const request = ['POST /selection', 'Authorization: Bearer <access-token>', 'X-Mosaic-Release: ' + board.catalog.release]
+  if (measured) request.push('X-Mosaic-Performance: 1')
   return <Modal title="Connect an app" close={close}>
     {board.coverage.samples ? <>
       <p>This sandbox only changes synthetic assignments. Run the dashboard locally with Node.js 24 to try the SQLite registry.</p>
@@ -159,9 +163,15 @@ export function Setup({ board, close }: { board: Board, close: () => void }) {
       <p>For your own app, configure a release catalog, eligible subjects, JWT verification and operator tokens on your server.</p>
     </> : <>
       <p>Your registry is bound to <strong>{board.catalog.project}</strong> in <strong>{board.catalog.environment}</strong>.</p>
-      <pre>{'POST /selection\nAuthorization: Bearer <access-token>\nX-Mosaic-Release: ' + board.catalog.release}</pre>
+      <pre>{request.join('\n')}</pre>
       <p>Call this from your authenticated server after checking membership. Refresh the client selection when assignments change.</p>
+      {measured && <>
+        <p>The optional performance header includes keys for eligible base and override calls. To sample 10% of calls,
+          pass your configured Signal SDK to the bundled context hook.</p>
+        <pre>{'onExecution: signalPerformance(Sentry, { sampleRate: 0.1 })'}</pre>
+      </>}
     </>}
+    <a href={guide + '#signal'} target="_blank" rel="noreferrer"><Activity /> Set up Signal measurement <ArrowUpRight /></a>
     <a href={guide} target="_blank" rel="noreferrer"><BookOpen /> Read the integration guide <ArrowUpRight /></a>
   </Modal>
 }

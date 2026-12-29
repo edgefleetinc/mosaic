@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { RecordEntry, Rollout, Store, Workspace } from '../model.ts'
+import type { Delivery, RecordEntry, Rollout, Store, Workspace } from '../model.ts'
 
 // Pin each log to one release and identity scope. Keep the approved audience
 // in SQLite so editing a file or restarting cannot silently change grants.
@@ -62,8 +62,8 @@ export function openLog(path: string, workspace: Workspace, binding: unknown, se
     const list = db.prepare('SELECT entry FROM revisions ORDER BY revision')
     // Selection requests need only current grants. Replay newly committed
     // revisions, including writes by other processes, before every resolution.
-    const updates = db.prepare("SELECT revision, json_extract(entry, '$.rollout') AS rollout FROM revisions WHERE revision > ? ORDER BY revision")
-    const live = new Map<string, Rollout>()
+    const updates = db.prepare("SELECT revision, version, json_extract(entry, '$.rollout') AS rollout FROM revisions WHERE revision > ? ORDER BY revision")
+    const live = new Map<string, Delivery>()
     let seen = 0
     // The check and insertion are a single SQLite statement, even if two
     // operator processes finish computing their previews at the same time.
@@ -81,7 +81,7 @@ export function openLog(path: string, workspace: Workspace, binding: unknown, se
           for (const row of updates.all(seen)) {
             if (row.rollout) {
               const rollout: Rollout = JSON.parse(row.rollout as string)
-              if (rollout.status === 'live') live.set(rollout.id, rollout)
+              if (rollout.status === 'live') live.set(rollout.id, { ...rollout, version: row.version as string })
               else live.delete(rollout.id)
             }
             seen = Number(row.revision)

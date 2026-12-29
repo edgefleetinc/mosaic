@@ -173,3 +173,53 @@ test('renderer receives a frozen allowlisted copy and cannot supply identity', a
   })
   await assert.rejects(handlers.get('mosaic:selection')(event), { message: 'Mosaic selection unavailable' })
 })
+
+test('measurement hints are bounded, copied and independent of grants, logout and expiry', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  const key = 'a'.repeat(32)
+  const hint = { ...user, routes: [key], subject: 'private' }
+  const measurements = [hint]
+  const copy = readSelection(grant({ measurements }), release)
+  assert.deepEqual(copy.measurements, [{ ...user, routes: [key] }])
+  assert.ok(Object.isFrozen(copy.measurements[0].routes))
+  assert.ok(Object.isFrozen(copy.measurements[0]))
+  assert.ok(Object.isFrozen(copy.measurements))
+  for (const hints of [[null], [{ ...hint, routes: ['bad'] }], [{ ...hint, routes: [] }], [hint, hint],
+    [{ ...hint, routes: [key, key] }], Array(65).fill(hint)]) {
+    const valid = readSelection(grant({ measurements: hints }), release)
+    assert.deepEqual(valid.tiles, [user, org])
+    assert.equal(valid.measurements, undefined)
+  }
+  const events = []
+  const { context, read } = setup(t, {
+    onExecution(e) { events.push(e); throw Error('offline') },
+  })
+  const base = { release, expiresAt: Date.now() + 100, tiles: [], measurements }
+  assert.throws(() => readSelection({ ...base, user: 'u7' }, release), /Invalid/)
+  await context.refresh(() => base)
+  assert.equal(read(), 'base')
+  assert.equal(events[0].arm, 'base')
+  t.mock.timers.tick(100)
+  assert.equal(read(), 'base')
+  assert.equal(events.length, 1)
+  await context.refresh(() => grant({ measurements, user: 'typo' }))
+  assert.equal(read(), 'org')
+  await context.refresh(() => grant({ measurements, user: 'typo', org: undefined }))
+  assert.equal(read(), 'base')
+  await context.refresh(() => grant({ measurements: [{ ...hint, revision: 'r0' }] }))
+  assert.equal(read(), 'user')
+  assert.equal(events.length, 1, 'An alias or revision mismatch never becomes an attributed baseline')
+  await context.refresh(() => grant({ measurements }))
+  const component = dispatch(context, () => null, [{ ...user, scope: 'user', key: 'u7', implementation: () => null }], true)
+  component({})
+  inspectOverride(read)
+  assert.equal(events.length, 1)
+  const swap = dispatch(context, () => 'base', [{
+    ...user, scope: 'user', key: 'u7', implementation() { context.clear(); return 7 },
+  }])
+  assert.equal(swap(), 7)
+  assert.equal(events[1].arm, 'override')
+  assert.deepEqual(events[1].routes, [key])
+  assert.equal(read(), 'base')
+  assert.equal(events.length, 2)
+})

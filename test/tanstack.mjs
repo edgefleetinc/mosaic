@@ -318,6 +318,7 @@ test('a failed interactive addition is removed without losing the queue or the t
   assert.deepEqual(events.map(event => event.tags), [{
     'mosaic.tile': 't_04', 'mosaic.revision': 'r1', 'mosaic.operation': 'append',
     'mosaic.phase': 'render', 'mosaic.outcome': 'fallback',
+    component: 'mosaic.t_04.r1.', service: 'mosaic.render.fallback',
   }])
   assert.doesNotMatch(JSON.stringify(events), /synthetic rendering fault|cold|binding/)
   await page.getByRole('button', { name: 'Pack Fresh pasta' }).click()

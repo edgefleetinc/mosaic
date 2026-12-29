@@ -9,6 +9,7 @@ import { parsePlan } from '../engine.ts'
 import { accounts, Badge, Copy, count, Delta, Details, labels, matchesTile, message, Modal, Strategy, version } from './shared'
 import type { OpenReview } from './shared'
 import { ReachPreview } from './Overview'
+import { SignalSummary } from './Performance'
 import { ControlWarning, usePreview } from './Review'
 
 export const blank = (type: Plan['rule']['kind'], tile: string): Draft => ({
@@ -171,10 +172,10 @@ function Overrides({ tiles, plan, disabled, update }: {
   </fieldset>
 }
 
-export function Editor({ board, client, row, id, editing, setDraft, discard, review, history, inspect }: {
+export function Editor({ board, client, row, id, editing, setDraft, discard, review, history, performance, inspect }: {
   board: Board, client: Client, row?: Board['items'][number], id: string, editing?: Draft,
   setDraft: (draft: Draft) => void, discard: () => void, review: OpenReview, history: () => void
-  inspect: (subject: string, edit: Edit) => void
+  inspect: (subject: string, edit: Edit) => void, performance: () => void
 }) {
   const current = row?.rollout
   const [rename, setRename] = useState(false)
@@ -183,7 +184,8 @@ export function Editor({ board, client, row, id, editing, setDraft, discard, rev
   const { name, plan } = draft
   const { rule } = plan
   const versions = board.history.filter(isRollout).filter(entry => entry.rollout.id === id)
-  const published = versions.find(e => e.rollout.status === 'live')?.rollout
+  const publication = versions.find(e => e.rollout.status === 'live')
+  const published = publication?.rollout
   const previous = current && versions.slice(1).find(entry => restorable(entry.rollout, current, published))
   const archived = current?.status === 'archived'
   const disabled = !board.writable || archived
@@ -241,11 +243,15 @@ export function Editor({ board, client, row, id, editing, setDraft, discard, rev
             {!!audience.overlap && <span>{count(audience.overlap)} also in other rollouts</span>}
             {rule.kind === 'experiment' && <span>{count(board.coverage.total - audience.matched)} in A</span>}
           </div>
-          {!!audience.controlOverrides && <p className="warn">{accounts(audience.controlOverrides)} in group A receive tested code through another rollout.</p>}
+          {!!audience.controlOverrides && <p className="warn">{accounts(audience.controlOverrides)} {rule.kind === 'experiment'
+            ? 'in group A' : 'outside this canary'} receive tested code through another rollout.</p>}
           {rule.kind === 'user' && !audience.matched && <p className="warn">This account is outside the audience.
             The hotfix will apply again if it rejoins. Pause the rollout to prevent that.</p>}
         </>}
     </div>
+    {publication && !changed && (board.signal === 'off'
+      ? <button className="link connect-signal" onClick={performance}>Connect Signal to measure performance <ArrowRight /></button>
+      : <SignalSummary board={board} client={client} entry={publication} open={performance} />)}
     <div className="detail-foot">
       <div className="meta">
         {current && <span className="caption">{version(versions[0])}</span>}

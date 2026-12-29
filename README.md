@@ -4,7 +4,7 @@
 
 Change one function for a single signed-in user, a canary group or one side of an A/B test. **Mosaic compiles reviewed TypeScript overrides with Vite or Metro.** Your app keeps its imports. Your server chooses who gets each change.
 
-[Rollout dashboard](https://mosaic.edgecode.dev/dashboard/) · [Targeted hotfix](https://mosaic.edgecode.dev/#demo) · [Canary editor](https://mosaic.edgecode.dev/?example=canary#demo) · [A/B test](https://mosaic.edgecode.dev/?example=ab#demo) · [Plugin guide](packages/mosaic/README.md)
+[Rollout dashboard](https://mosaic.edgecode.dev/dashboard/) · [Signal performance](https://mosaic.edgecode.dev/dashboard/#signal) · [Targeted hotfix](https://mosaic.edgecode.dev/#demo) · [Canary editor](https://mosaic.edgecode.dev/?example=canary#demo) · [A/B test](https://mosaic.edgecode.dev/?example=ab#demo) · [Plugin guide](packages/mosaic/README.md)
 
 **Experimental and MIT licensed.** The package is available in this workspace. It has no npm release yet.
 
@@ -61,7 +61,13 @@ In **A/B test**, compare the file reads for restoring every tab versus only the 
 
 Open the [dashboard](https://mosaic.edgecode.dev/dashboard/). In **Last file on startup**, try 50% and enable `loadExtensions()`. The pilot reaches 53 of 100 sample accounts. Combined reach rises from 61 to 78. The dashboard also flags 21 accounts in the A/B control group that would receive the tested code. Inspect one account, review the changes and restore a prior revision without disturbing the other rollouts.
 
-The public sandbox stores synthetic changes in your browser. [Self-host the dashboard](dashboard/README.md#connect-an-app) to manage your own release, with operator and viewer roles, versioned SQLite history, verified JWT selections and optional read-only Signal lookups.
+## Measure a rollout with Signal
+
+Open [Signal performance](https://mosaic.edgecode.dev/dashboard/#signal) and select **Skip extension loading**. In the 24-hour sample, the override lowers p95 from 116 ms to 35 ms while the failure rate rises from 0.38% to 1.32%. Check the failures before expanding the experiment. For **Last file on startup**, compare the 25% publication at v4 with the 10% publication at v6. Each keeps its own observations.
+
+Choose **Run 100 startups** to execute your current sandbox rollouts against synthetic workspaces in the browser. Four failed tab restores in the initial setup explain why only 96 startups reach extension loading. Publish a different percentage or function and run it again. The sandbox sends no telemetry.
+
+[Connect your app to Signal](dashboard/README.md#signal) to see sampled calls, failures and latency from your own release. The self-hosted dashboard uses verified JWT selections, versioned SQLite history and separate operator and viewer roles. Signal access is read-only.
 
 ## Choose how to deliver the code
 

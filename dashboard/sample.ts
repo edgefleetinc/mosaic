@@ -1,6 +1,6 @@
 import { createManager, workspace } from './engine.ts'
 import { Problem } from './model.ts'
-import type { Draft, Edit, RecordEntry, Store } from './model.ts'
+import type { Draft, Edit, Metrics, RecordEntry, SignalSource, Store } from './model.ts'
 import subjects from '../examples/rollouts/subjects.json' with { type: 'json' }
 import catalog from '../examples/rollouts/catalog.json' with { type: 'json' }
 
@@ -8,9 +8,37 @@ export const sample = workspace({
   ...catalog, project: 'Editor', environment: 'Sandbox', alias: 's1', subjects, sample: true,
 })
 
-export async function sampleSignal(issue: string, event: string) {
-  if (issue !== 'EDITOR-42' || event !== 'demo-event-17') throw new Problem('This sample occurrence was not found.', 404)
-  return { issue, event, tile: 't_17', revision: 'r_1', phase: 'invoke', outcome: 'failed' }
+// Illustrative observations belong only to the six seeded publications.
+// Publishing a new version, even a restoration, starts with no measurements.
+export const sampleSignal: SignalSource = {
+  async lookup(issue, event) {
+    if (issue !== 'EDITOR-42' || event !== 'demo-event-17') throw new Problem('This sample occurrence was not found.', 404)
+    return { issue, event, tile: 't_17', revision: 'r_1', phase: 'invoke', outcome: 'failed' }
+  },
+  async performance(entry, tile, hours) {
+    const report = { source: 'sample' as const, hours, readAt: Date.now() }
+    const recent = hours === 1
+    const metrics = (calls: number, errors: number, p50: number, p95: number, p99: number): Metrics =>
+      ({ calls, errors, p50, p95, p99 })
+    if (entry.revision === 1 && entry.rollout.id === 'maya') {
+      return { ...report, override: metrics(recent ? 2 : 11, 0, 3, 8, 12) }
+    }
+    if (entry.revision === 5 && entry.rollout.id === 'extensions') {
+      return { ...report, override: metrics(recent ? 212 : 684, recent ? 3 : 9, 12, 35, 61),
+        base: metrics(recent ? 176 : 528, recent ? 1 : 2, 42, 116, 183) }
+    }
+    if (entry.rollout.id === 'startup' && tile.id === 't_17') {
+      const base = metrics(352, 2, 27, 84, 135)
+      if (entry.revision === 6) return {
+        ...report, override: metrics(recent ? 41 : 120, recent ? 0 : 1, 8, 32, 54),
+        base: metrics(recent ? 360 : 1080, recent ? 5 : 18, 25, 80, 124),
+      }
+      if (!recent && entry.revision === 4) return { ...report, override: metrics(102, 6, 14, 108, 171), base }
+      if (!recent && entry.revision === 3) return { ...report, override: metrics(42, 0, 8, 35, 58), base }
+      if (!recent && entry.revision === 2) return { ...report, override: metrics(4, 0, 7, 27, 29), base }
+    }
+    return report
+  },
 }
 
 export function memoryStore(seed: RecordEntry[] = []): Store {

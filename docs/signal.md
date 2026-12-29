@@ -8,15 +8,37 @@ An engineer should be able to start with a single Signal occurrence, identify th
 
 [Edgecode Signal](https://signal.edgecode.dev) accepts Sentry-compatible events. Use the existing Sentry-compatible SDK transport, issue occurrences, tags, breadcrumbs, tracing, JavaScript debug IDs, private maps, release deployments and project-scoped CLI/MCP reads. The [SDK adapter](../packages/mosaic/src/signal.js) accepts an existing client or scope. It sends generic error events with phase and outcome, plus tile ID, revision and operation when known. Pass `onFailure: signalReporter(Sentry)` in the public context or to both `withMosaic` and `hydrateMosaic` in private mode.
 
-The prototype records resolution, module loading, private client render recovery and synchronous invocation failures. A server action rejected after a selection change emits a warning. The [TanStack example](../examples/tanstack/src/diagnostics.ts) prints events locally. The [SDK tests](../test/signal.test.mjs) inspect captured envelopes with a local transport. No live Signal project is required. The remaining release, tracing, mapped exception and rollback workflows below are proposed.
+The prototype records resolution, module loading, private client render recovery and synchronous invocation failures. A server action rejected after a selection change emits a warning. The [TanStack example](../examples/tanstack/src/diagnostics.ts) prints events locally. The [SDK tests](../test/signal.test.mjs) inspect captured envelopes with a local transport. No live Signal project is required. The release pipeline, deeper host tracing, mapped exception and historical rollback workflows below are proposed.
 
 The delivery snapshot is bound to a session. Scrub the `X-Mosaic-Snapshot` header, private URLs and session bindings from host logs and SDK integrations. The planned `mosaic.snapshot` tag refers to a separate opaque composition revision shared across identical selections. The current adapter omits it.
+
+## Rollout performance
+
+[Connect a prebundled app](../dashboard/README.md#signal) or [run the browser sandbox](https://mosaic.edgecode.dev/dashboard/#signal). The dashboard distinguishes assignment reach from observed executions. A call can return successfully, throw, or never happen. Missing observations stay missing. Mosaic does not infer experiment winners, conversion, unique users or crash-free sessions.
+
+1. **Resolve once.** The authenticated backend opts in with `X-Mosaic-Performance: 1` on `POST /selection`. Given a verified eligible subject and configured Signal project, the server computes grants and measurements from one approved audience and one snapshot of live rules. It derives an opaque route key from each publication’s random version and the tile ID and revision. Pausing stops adding keys on refresh. Publishing, resuming or restoring a live version creates a new key. A refreshed audience or an unrelated write leaves other live publication keys intact. Existing sessions can continue to report to the prior revision until refresh or expiry.
+2. **Attribute both groups.** An override gets one key for every matching source that grants that tile. An eligible nonparticipant in a canary or experiment gets the same keys for base only if no other rule grants any tested tile. A targeted hotfix has no base cohort. A measured base selection has no alias and an empty grant list. The SDK bounds and copies the measurement hints separately. Hints never select an implementation.
+3. **Measure execution.** The [dispatcher](../packages/mosaic/src/client.js) snapshots matching keys, times the synchronous call and reports its return or throw without retrying it. It skips inspection, React components, expired sessions and mismatched tiles. A report groups all synchronous exports of one tile. Use one tile per independently measured function. Private delivery uses a separate resolver and currently supports failure reporting only.
+4. **Sample and send.** `signalPerformance` makes one sampling decision per call at the supplied rate (0–1), regardless of outcome. Each distinct matching route gets one Sentry-compatible transaction named `mosaic/<32 lowercase hex characters>`, with trace operation `mosaic.base` or `mosaic.override`, status `ok` or `internal_error`, timing and fresh correlation IDs. The adapter omits selectors, rule names, keys used for assignment, inputs, return values and exception text. A separate `signalReporter` can still record an override issue. The host controls SDK data enrichment, release, environment, transport, filtering and quotas. A sampled call shared by three rollouts can consume three transactions.
+5. **Read both groups together.** The [server](../dashboard/server/signal.ts) authenticates to Signal’s project-scoped CLI `routes` endpoint using a server-only token with performance read access. It filters by the exact route, release, environment and requested hours. Only an operator or viewer can request a published revision and one of its tiles. The reader checks project, source, effective window, route, operations, counts and ordered percentiles. It returns only aggregate metrics and links to Signal. Outages and denied reads leave assignments and rollback available. The public demo uses only local data and needs no Signal credentials.
+
+An indexed window may be shorter than requested due to retention. When Signal supplies a recent sample instead, the UI shows that source and its one-hour window. Each side uses the same source. If a client sends an unexpected operation on a known route, Mosaic ignores that group and flags the partial report. Signal can return at most 50 groups. Check the instrumentation before relying on a partial comparison. Links use the requested preset so Signal can apply its retention limit. The UI computes failure rate as failures divided by observed calls, and subtracts base from override for each displayed difference. Percentiles come directly from Signal. Keep samples from different revisions, functions, windows and arms separate. The numbers describe the calls the SDK reported. Rate limits, sampling, early failures, overlapping rollouts and repeated calls can skew them.
+
+Run `npm test` to exercise [a local round trip](../test/performance.test.mjs) from signed selections through the real SDK transport interface to a fixture of Signal's project API. The [dashboard tests](../test/dashboard.mjs) cover published versions, delayed and denied reads, empty results and browser execution of the compiled example functions. Use an isolated project to verify hosted ingest, indexing and retention for your release.
 
 ## Look up an event in the dashboard
 
 The [dashboard](../dashboard/README.md#signal) has a synthetic example and an optional server-side reader. An operator or viewer supplies an issue ID and exact event ID. Mosaic checks the returned occurrence against the environment, release, tile ID and revision, then lists live rollouts using that tile. It never substitutes a different occurrence. The server retains the read token and drops arbitrary telemetry from responses. The public example never calls Signal.
 
+Signal’s CLI omits arbitrary custom tags. The SDK adapter also writes `component=mosaic.<tile>.<revision>.` and `service=mosaic.<phase>.<outcome>` for tile failures. A reference over 80 characters uses `mosaic.sha256.<digest>` when Web Crypto is available. Missing references remain unresolved. The reader matches the bounded component against its catalog and only exposes recognized phase and outcome values. Untagged base exceptions require a separate investigation.
+
 The event does not establish a subject or the historical assignment. **Draft hotfix** starts an unsaved rule with an occurrence reference. Confirm the account and select reviewed functions separately. The service can also preview a pause or restore of an existing rule. An authorized operator must review and confirm each write. The API contract is covered with a fixture. Verification in a real Signal project and the historical workflow below remain release work.
+
+### Upgrading an existing integration
+
+The new `signalReporter` sets `component` and `service` on Mosaic tile failure events. These event tags take precedence over host scope tags with the same names. Check any grouping and alerts that rely on them. The adapter leaves the global scope alone. Older events that carry only `mosaic.tile` and `mosaic.revision` cannot be matched through the current CLI. Use Signal to investigate them directly.
+
+Use the Signal project **slug** from the returned `project` field for both occurrence and route reads. Mosaic rejects a missing or different project before it uses the response. Existing apps can keep their original selection behavior while upgrading. Enable the performance request header only after both ends understand base selections with measurement keys.
 
 ## Reproduce a targeted recovery locally
 
@@ -26,14 +48,14 @@ Type a draft in the control session. Apply the targeted change and verify `t_17 
 
 For a real client, pass `onFailure: signalReporter(yourScope)` to `createBundledContext` and use the host's existing SDK for base exceptions. Configure release and environment, redact request data, and keep per-session state isolated. Never send JWTs, subject lists, rollout masks, control inputs or the user-to-alias mapping to Signal. A canary preview measures planned reach. A/B decisions require separate exposure and outcome metrics.
 
-## Build and deploy
+## Proposed build and deployment workflow
 
 1. Bind a Mosaic project and environment to an explicit Signal organization and project. Reuse the host's initialized SDK and DSN. Local development may use a recording transport. Never initialize a second global SDK.
 2. CI creates one Signal release matching the host SDK release, for example `fulfillment@1`. Build client, server and all candidate tile chunks with private source maps. Inject debug IDs with Sentry CLI before computing final artifact digests. Verify references, map pairs and deployed bytes after injection. Never serve maps publicly.
 3. Upload maps to the bound project under the host release, finalize it and record the environment deployment after deployment succeeds. Store the release, environment, debug IDs, artifact digests, tile revision, source commit and CI receipts in the Mosaic registry. A failed upload blocks promotion. An assignment change reuses those receipts and does not create a new app release.
 4. Use a separate CI credential for uploads. Support engineers read issues with a project-scoped Signal token and may opt into performance access. Keep both credentials out of client bundles, manifests, logs and agent prompts. Rollback requires separate Mosaic permission and remains available during Signal outages.
 
-## Runtime contract
+## Extended runtime contract (planned)
 
 Attach standard release and environment fields to all events. Apply the fields below only to the affected request or execution. Use a scoped SDK integration and enrich captured exceptions before the scope unwinds. Avoid global user state. Skip unknown fields instead of guessing.
 

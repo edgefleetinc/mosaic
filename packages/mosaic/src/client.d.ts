@@ -1,6 +1,21 @@
+/** Opaque route keys for one eligible tile. They never grant an override. */
+export interface Measurement {
+  readonly id: string
+  readonly revision: string
+  readonly routes: readonly string[]
+}
+
+export interface Execution {
+  readonly routes: readonly string[]
+  readonly arm: 'base' | 'override'
+  readonly durationMs: number
+  readonly failed: boolean
+}
+
 export interface MosaicContext {
-  current(): { user?: string, org?: string, tiles?: readonly { id: string, revision: string }[] }
+  current(): { user?: string, org?: string, tiles?: readonly { id: string, revision: string }[], measurements?: readonly Measurement[] }
   onFailure?(tags: Record<string, string>): void | Promise<void>
+  onExecution?(observation: Execution): void | Promise<void>
 }
 
 /** Bind a compiled public function to an independent client session. */

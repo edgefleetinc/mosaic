@@ -9,24 +9,26 @@ import { blank, Editor, RolloutList } from './Editor'
 import { ActivityLog, Setup, Signal } from './Inspect'
 import { Inspect } from './Account'
 import { Functions, Overview } from './Overview'
+import { Performance } from './Performance'
 import { AudienceDialog, ReviewDialog } from './Review'
 import { actions, message, version } from './shared'
 import logo from '../../assets/mosaic.svg'
 import '@fontsource-variable/hanken-grotesk'
 import './dashboard.css'
+import './performance.css'
 
 type Page = keyof typeof pages
 type Overlay = { kind: 'account', subject: string, edit?: Edit } | { kind: 'review', edit: Edit } | { kind: 'setup' | 'audience' }
 type Editing = { id: string, draft: Draft, reason?: string }
 const pages = { Rollouts: LayoutGrid, Functions: CodeXml, Activity: Clock3, Signal: Activity }
 
-export function App({ client, initial }: { client: Client, initial?: Draft }) {
+export function App({ client, initial, showSignal = false }: { client: Client, initial?: Draft, showSignal?: boolean }) {
   const [board, setBoard] = useState<Board>()
   const [login, setLogin] = useState(false)
   const [error, setError] = useState('')
   const [waiting, setWaiting] = useState(false)
   const [stale, setStale] = useState(false)
-  const [page, setPage] = useState<Page>('Rollouts')
+  const [page, setPage] = useState<Page>(showSignal ? 'Signal' : 'Rollouts')
   const [selected, setSelected] = useState<string>()
   const [status, setStatus] = useState<Status | 'all'>('all')
   const [filter, setFilter] = useState('')
@@ -267,7 +269,8 @@ export function App({ client, initial }: { client: Client, initial?: Draft }) {
             {id && (editing || item) ?
               <Editor key={id + board.version} board={board} client={client} id={id} row={item}
                 editing={editing?.draft} setDraft={draft => setEditing({ id, draft, reason: editing?.reason })}
-                discard={() => setEditing(undefined)} review={review} history={() => navigate('Activity', id)} inspect={inspect} /> :
+                discard={() => setEditing(undefined)} review={review} history={() => navigate('Activity', id)}
+                performance={() => navigate('Signal')} inspect={inspect} /> :
               <div className="box empty"><LayoutGrid /><h2>No rollouts selected</h2>
                 <p>{!board.items.length ? 'Every eligible account is on base.' : 'Select a rollout to see its assignments.'}</p>
                 {board.writable && <button className="btn primary" onClick={() => create()}>Create rollout</button>}
@@ -287,7 +290,10 @@ export function App({ client, initial }: { client: Client, initial?: Draft }) {
         ? <Functions board={board} select={choose} create={tile => create(undefined, tile)} />
         : page === 'Activity'
           ? <ActivityLog board={board} id={scope} focus={revision} select={choose} review={review} clear={() => setScope(undefined)} />
-          : <Signal board={board} client={client} inspect={inspect} select={choose} create={create} />}
+          : <>
+            {board.signal !== 'off' && <Performance key={board.version} board={board} client={client} initial={currentId} select={choose} />}
+            <Signal board={board} client={client} inspect={inspect} select={choose} create={create} />
+          </>}
     </main>
     {modal?.kind === 'account' && <Inspect board={board} client={client} initial={modal.subject} edit={modal.edit} select={choose} close={close} />}
     {modal?.kind === 'setup' && <Setup board={board} close={close} />}

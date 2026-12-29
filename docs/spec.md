@@ -74,7 +74,7 @@ The [manager](../dashboard/engine.ts) evaluates only live rules. Each subject re
 
 An operator can save a draft, publish, pause, resume, archive or restore an earlier compatible revision. A viewer can inspect without writing. Each write includes a reason, an operation ID and the expected workspace version. A conditional append records one revision with operator, time, change, resulting state and impact. A retry of the same operation cannot duplicate it. Stale edits require reloading the workspace. Restore changes one rollout and preserves the remaining rules and history.
 
-The selection endpoint verifies an access token against a single issuer and release and returns only the caller's short-lived bundled selection or `null`. The host owns membership, session revocation, access control, refresh and exposure data. A Signal lookup can inform a change but cannot publish one.
+The selection endpoint verifies an access token against a single issuer and release and returns only the caller's short-lived bundled selection or `null`. The host owns membership, session revocation, access control, refresh and exposure data. An opt-in request can also receive opaque measurement keys for eligible base and override calls. [Signal performance](signal.md#rollout-performance) reports synchronous function calls, failures and latency by publication and tile for prebundled clients. A Signal lookup can inform a change but cannot publish one.
 
 ## Compiler and runtime for private delivery
 

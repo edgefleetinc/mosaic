@@ -39,11 +39,11 @@ const editor = page => page.getByRole('region', { name: 'Rollout details' })
 const checkbox = (page, name) => page.getByRole('checkbox', { name, exact: true })
 const version = (page, n) => see(page.locator('.context'), 'v' + n)
 
-function observe(page, host, operator = false) {
+function observe(page, host, operator = false, expected = []) {
   page.setDefaultTimeout(8000)
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', msg => {
-    if (msg.type() !== 'error' || (operator && msg.text().includes('401'))) return
+    if (msg.type() !== 'error' || (operator && [401, ...expected].some(n => msg.text().includes(String(n))))) return
     errors.push(msg.text().slice(0, 160))
   })
   page.on('request', request => {
@@ -54,7 +54,7 @@ function observe(page, host, operator = false) {
     }
   })
   page.on('response', response => {
-    if (response.status() >= 400 && !(operator && response.status() === 401 && response.url().endsWith('/operator'))) {
+    if (response.status() >= 400 && !(operator && [401, ...expected].includes(response.status()) && response.url().endsWith('/operator'))) {
       errors.push([response.status(), new URL(response.url()).pathname])
     }
   })
@@ -247,11 +247,80 @@ async function plansAndSignal() {
   console.log('Verified plan validation and downloads, drafts, Signal evidence and manual hotfix targeting')
 }
 
+async function performance() {
+  const page = await sandbox()
+  const detail = page.getByRole('region', { name: 'Performance details' })
+  const list = page.getByRole('complementary', { name: 'Published rollouts' })
+  const revision = page.getByLabel('Published revision')
+  const metric = async (label, expected) => {
+    const row = detail.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) })
+    await row.waitFor()
+    assert.deepEqual(await row.getByRole('cell').allTextContents(), expected)
+  }
+  await see(editor(page), /120 calls · 0.83% failed/)
+  await click(page, /View performance/)
+  await see(detail, /Sample data/)
+  assert.equal(await revision.inputValue(), '6')
+  await metric('Calls', ['1,080', '120', ''])
+  await metric('Failures', ['18', '1', ''])
+  await metric('p95 latency', ['80 ms', '32 ms', '−48 ms'])
+  await revision.selectOption('4')
+  await see(detail, '+24 ms')
+  await metric('Failures', ['2', '6', ''])
+  await click(page, '1h')
+  await see(detail, 'No calls recorded')
+  await click(page, '7d')
+  await see(detail, /Last 7 days/)
+  await click(list, /Skip extension loading/)
+  await see(detail, 'B · Override')
+  await metric('Failure rate', ['0.38%', '1.32%', '+0.94 pp'])
+  await click(list, /Recover Maya/)
+  await see(detail, /no control group/)
+  await see(detail, /Fewer than 100 calls for Hotfix/)
+  await metric('Calls', ['11'])
+  assert.equal(await detail.getByText('Base', { exact: true }).count(), 0)
+  await click(list, /Last file on startup/)
+  await click(page, 'Run 100 startups')
+  await see(detail, /Local run/)
+  await metric('Calls', ['90', '10', ''])
+  await metric('Failures', ['4', '0', ''])
+  await click(list, /Skip extension loading/)
+  await see(detail, 'B · Override')
+  await metric('Calls', ['42', '54', ''])
+  await click(page, 'Back to sample data')
+  await see(detail, /Sample data/)
+  await metric('Calls', ['528', '684', ''])
+  await click(list, /Last file on startup/)
+  await click(page, 'View rollout')
+  await click(page, '50%')
+  await checkbox(page, 'loadExtensions()').check()
+  await click(page, 'Review changes')
+  await confirm(page, 'Publish changes', 'Expand canary and skip extensions', 8)
+  await click(page, /View performance/)
+  await see(detail, 'No calls recorded')
+  await click(page, 'Run 100 startups')
+  await see(detail, /Local run/)
+  // 47 accounts outside this canary, 25 of them getting loadExtensions
+  // from the other rollout. Both tested tiles use the 22 clean controls.
+  await metric('Calls', ['22', '53', ''])
+  await metric('Failures', ['1', '0', ''])
+  await page.getByLabel('Measured function').selectOption('t_18')
+  await see(detail, /25 accounts excluded from the current control group/)
+  await metric('Calls', ['21', '53', ''])
+  await click(list, /Skip extension loading/)
+  await see(detail, /21 accounts excluded/)
+  await metric('Calls', ['21', '55', ''])
+  await layout(page)
+  await page.context().close()
+  console.log('Verified per-revision performance, actual compiled startup calls, shared grants and excluded controls')
+}
+
 async function homepage() {
   const page = await browser.newPage({ viewport: { width: 390, height: 840 }, reducedMotion: 'reduce' })
   observe(page, base)
   await page.goto(new URL('?example=canary#demo', base).href)
   assert.equal(await page.getByRole('link', { name: 'Dashboard', exact: true }).getAttribute('href'), '/dashboard/')
+  assert.equal(await page.getByRole('link', { name: /Signal performance/ }).getAttribute('href'), '/dashboard/#signal')
   await click(page, '10%')
   await page.getByRole('checkbox', { name: /loadExtensions/ }).check()
   const link = page.getByRole('link', { name: /Open in dashboard/ })
@@ -269,6 +338,10 @@ async function homepage() {
   await page.goto(url + '#canary=100&tiles=missing')
   await version(page, 7)
   assert.equal(await page.getByLabel('Rollout name').count(), 0)
+  assert.equal(page.url(), url)
+  await page.goto('about:blank')
+  await page.goto(url + '#signal')
+  await see(page.getByRole('region', { name: 'Performance details' }), /Sample data/)
   assert.equal(page.url(), url)
   await page.close()
   console.log('Verified a playground canary prepopulates an unsaved draft and invalid links are ignored')
@@ -289,6 +362,10 @@ async function mobile() {
     await button(page, 'Details').first().click()
     await layout(page)
     await nav(page, 'Signal')
+    await see(page, /120 calls · 0.83% failed/)
+    await click(page, 'Run 100 startups')
+    await see(page, 'Run again')
+    await layout(page)
     await click(page, 'Find occurrence')
     await button(page, 'Draft hotfix').waitFor()
     await layout(page)
@@ -445,14 +522,112 @@ async function configured() {
 try {
   await lifecycle()
   await plansAndSignal()
+  await performance()
   await homepage()
   await mobile()
   if (!live) {
     await temporarySession()
     await configured()
+    await connectedSignal()
   }
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
   await server?.close()
+}
+
+async function connectedSignal() {
+  const dir = await mkdtemp(join(tmpdir(), 'mosaic-dashboard-signal-'))
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  let server
+  const delayed = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  try {
+    const { env, file, config } = await dashboardFixture(dir)
+    const token = crypto.randomUUID()
+    await writeFile(file, JSON.stringify({ ...config, signal: { org: 'demo', project: 'editor' } }))
+    let mode = 'indexed'
+    server = await start(file, 0, { ...env, SIGNAL_AUTH_TOKEN: token }, async (url, options) => {
+      assert.equal(options.headers.Authorization, 'Bearer ' + token)
+      const { searchParams } = new URL(url)
+      const hours = Number(searchParams.get('hours'))
+      if (hours === 168) { started.resolve(); await delayed.promise }
+      if (mode === 'denied') return new Response('private-note', { status: 403 })
+      const row = { route: searchParams.get('route'), requests: hours === 168 ? 990 : 120, errors: 2,
+        p50Ms: 1, p95Ms: 4, p99Ms: 7, recentTraceId: 'abc123', extra: 'private-note' }
+      const routes = mode === 'empty' ? [] : [{ ...row, op: 'mosaic.override' }]
+      if (mode === 'indexed' || mode === 'mixed') routes.push({ ...row, op: 'mosaic.base', requests: 300, p95Ms: 6 })
+      if (mode === 'mixed') routes.push({ ...row, op: 'private-note' })
+      return Response.json({ project: 'editor', source: mode === 'recent' ? 'recent' : 'indexed',
+        hours: mode === 'recent' ? 1 : hours, routes })
+    })
+    const post = async body => {
+      const r = await fetch(server.url + '/operator', {
+        method: 'POST', headers: { 'X-Mosaic-Client': 'dashboard', 'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + env.MOSAIC_ADMIN }, body: JSON.stringify(body),
+      })
+      assert.equal(r.status, 200)
+      return r.json()
+    }
+    const { version } = await post({ kind: 'read' })
+    await post({ kind: 'write', write: { expected: version, operation: crypto.randomUUID(), reason: 'Measure recovery',
+      edit: { id: 'trial', action: 'publish', draft: { name: 'Startup canary',
+        plan: { rule: { kind: 'canary', key: 'restore-canary', percent: 1 }, allowed: ['t_17'] } } } } })
+    observe(page, server.url, true, [502])
+    await page.goto(server.url + '/dashboard/')
+    await page.getByLabel('Operator or viewer token').fill(env.MOSAIC_VIEWER)
+    await click(page, 'Sign in')
+    await click(page, /View performance/)
+    const detail = page.getByRole('region', { name: 'Performance details' })
+    await see(detail, '−2 ms')
+    await click(page, 'Integration')
+    await see(dialog(page), /X-Mosaic-Performance: 1/)
+    await see(dialog(page), /signalPerformance.*sampleRate/)
+    await page.keyboard.press('Escape')
+    assert.equal(await button(page, 'Run 100 startups').count(), 0)
+    assert.equal(await page.getByText(/Sample data/).count(), 0)
+    const link = await detail.getByRole('link', { name: 'Canary in Signal' }).getAttribute('href')
+    assert.equal(new URL(link).searchParams.get('op'), 'mosaic.override')
+    assert.equal(await detail.getByRole('link', { name: /Recent trace for/ }).count(), 2)
+    await click(page, '7d')
+    await started.promise
+    await click(page, '30d')
+    await see(detail, /Last 30 days/)
+    const stale = page.waitForResponse(r => r.url().endsWith('/operator') && r.request().postDataJSON().hours === 168)
+    delayed.resolve()
+    await (await stale).finished()
+    await see(detail, /Last 30 days/)
+    assert.doesNotMatch(await detail.innerText(), /990/)
+    mode = 'mixed'
+    await click(page, 'Refresh performance')
+    await see(detail, /Unexpected operations were ignored/)
+    await see(detail, '−2 ms')
+    assert.doesNotMatch(await page.content(), /private-note/)
+    mode = 'recent'
+    await click(page, 'Refresh performance')
+    await see(detail, /Only recent samples/)
+    await see(detail, /No base calls/)
+    await see(detail, /Last hour/)
+    mode = 'empty'
+    await click(page, 'Refresh performance')
+    await see(detail, 'No calls recorded')
+    mode = 'denied'
+    await click(page, 'Refresh performance')
+    await see(detail, /Enable performance read access/)
+    assert.ok(!(await page.content()).includes(token))
+    assert.doesNotMatch(await page.content(), /private-note/)
+    mode = 'indexed'
+    await click(page, 'Try again')
+    await see(detail, '−2 ms')
+    await page.setViewportSize({ width: 320, height: 860 })
+    await layout(page)
+    await click(page, 'View rollout')
+    assert.equal(await button(page, 'Pause').count(), 0)
+    console.log('Verified viewer reports, recent data, empty and denied states, retry and out-of-order Signal reads')
+  } finally {
+    delayed.resolve()
+    await page.close()
+    await server?.close()
+    await rm(dir, { recursive: true, force: true })
+  }
 }

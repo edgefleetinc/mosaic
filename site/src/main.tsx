@@ -12,7 +12,7 @@ const docs = repo + '/blob/main/docs/spec.md'
 const platforms = {
   Dashboard: {
     directory: 'dashboard', command: 'dashboard',
-    body: 'Run a dashboard with local SQLite history. Review changes across rollouts and inspect individual assignments. Use the guide to connect your own app.',
+    body: 'Review assignments and roll back changes with local SQLite history. Connect Signal to compare calls, failure rates and latency for each rollout.',
   },
   Expo: {
     directory: 'examples/expo', command: 'demo:expo',
@@ -56,7 +56,7 @@ npm run ${command}`
       <pre><code>{setup.slice(0, splitAt)}<wbr />{setup.slice(splitAt)}</code></pre>
       <div className="sources">
         <a href={repo + '/tree/main/packages/mosaic'}>Plugin guide ↗</a>
-        <a href={repo + '/blob/main/docs/signal.md'}>Signal ↗</a>
+        <a href="/dashboard/#signal">Signal performance ↗</a>
         <a href={docs}>Specification ↗</a>
       </div>
     </div>

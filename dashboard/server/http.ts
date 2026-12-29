@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { verifyAccessToken } from '../../examples/rollouts/selection.mjs'
 import type { JWTVerifyGetKey } from 'jose'
-import type { Occurrence, Query, Store, Workspace } from '../model.ts'
+import type { Query, SignalSource, Store, Workspace } from '../model.ts'
 import { check, Problem, text } from '../model.ts'
 import { createManager } from '../engine.ts'
 
@@ -32,9 +32,9 @@ async function json(request: IncomingMessage) {
 export async function serveDashboard(options: {
   workspace: Workspace, store: Store, port: number, operators?: Operator[], identity?: Identity, origin?: string,
   readAudience?: () => Promise<string[]>,
-  lookup?: (issue: string, event: string) => Promise<Occurrence>,
+  signal?: SignalSource,
 }) {
-  const { workspace, store, port, operators, identity, origin, lookup } = options
+  const { workspace, store, port, operators, identity, origin, signal } = options
   check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid dashboard port.')
   if (origin) check(new URL(origin).origin === origin && origin.startsWith('https://'), 'An HTTPS origin is required.')
   if (workspace.sample) check(!identity && !origin, 'The sandbox requires a local origin and cannot issue selections.')
@@ -47,7 +47,7 @@ export async function serveDashboard(options: {
     if (!workspace.sample) check(typeof person.token === 'string' && /^[a-zA-Z0-9_.~-]{32,256}$/.test(person.token),
       'Set a random, URL-safe operator token of at least 32 characters.')
     const manager = createManager(workspace, store, {
-      actor: text(person.name, 'Operator name'), writable: person.role === 'operator', lookup, readAudience: options.readAudience,
+      actor: text(person.name, 'Operator name'), writable: person.role === 'operator', signal, readAudience: options.readAudience,
     })
     return { credential: digest(person.token), manager }
   })
@@ -94,9 +94,13 @@ export async function serveDashboard(options: {
         if (req.headers['x-mosaic-release'] !== workspace.release) throw new Problem('Different release.', 409)
         const verified = await verifyAccessToken(token, identity).catch(() => null)
         if (!verified) throw new Problem('Invalid access token.', 401)
-        const tiles = await managers[0].manager.grants(verified.userId)
+        const { tiles, measurements } = await managers[0].manager.selection(verified.userId,
+          req.headers['x-mosaic-performance'] === '1')
         if (verified.expiresAt <= Date.now()) throw new Problem('Expired access token.', 401)
-        send(tiles.length ? { release: workspace.release, user: workspace.alias, tiles, expiresAt: verified.expiresAt } : null)
+        send(tiles.length || measurements?.length ? {
+          release: workspace.release, expiresAt: verified.expiresAt, tiles,
+          ...(tiles.length && { user: workspace.alias }), ...(measurements?.length && { measurements }),
+        } : null)
         return
       }
       if (path !== '/operator') throw new Problem('Not found.', 404)

@@ -15,7 +15,7 @@ async function read(path: string) {
   catch { throw new Error('Cannot read a dashboard configuration file as JSON.') }
 }
 
-export async function start(configFile: string | undefined, port: number, env = process.env) {
+export async function start(configFile: string | undefined, port: number, env = process.env, send = fetch) {
   const file = configFile && resolve(configFile)
   const config = file ? await read(file) : undefined
   const root = file ? dirname(file) : '.mosaic'
@@ -23,7 +23,7 @@ export async function start(configFile: string | undefined, port: number, env = 
   const options = async () => {
     if (!file) return {
       workspace: sample, database: local('sample.sqlite'), binding: 'sample-v1',
-      seed: await seededEntries(), lookup: sampleSignal,
+      seed: await seededEntries(), signal: sampleSignal,
     }
     check(config && typeof config === 'object' && Array.isArray(config.operators), 'Invalid dashboard configuration.')
     const catalog = await read(local(config.catalog))
@@ -44,11 +44,11 @@ export async function start(configFile: string | undefined, port: number, env = 
       return { name: person.name, role: person.role, token: env[person.tokenEnv] }
     })
     const signal = config.signal
-    const lookup = signal && signalReader(scope, signal.org, signal.project, env.SIGNAL_AUTH_TOKEN ?? '')
+    const reader = signal && signalReader(scope, signal.org, signal.project, env.SIGNAL_AUTH_TOKEN ?? '', send)
     return {
       workspace: scope, database: local(config.database), operators, identity: { issuer, audience, key },
       binding: { issuer, audience, jwks, org: signal?.org, project: signal?.project },
-      lookup, origin: config.origin,
+      signal: reader, origin: config.origin,
       async readAudience() {
         try { return await read(audienceFile) }
         catch { throw new Problem('Cannot read the configured audience file. Check its path and JSON.') }

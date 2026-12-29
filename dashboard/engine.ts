@@ -2,7 +2,7 @@ import { createRollout } from '@edgecode/mosaic/rollout'
 import type { RolloutRule } from '@edgecode/mosaic/rollout'
 import { check, compatible, identifier, isRollout, Problem, restorable, stale, text } from './model.ts'
 import type { Account, Audience, AudiencePreview, Board, Client, Coverage, Draft, Edit, Entry, Occurrence, Plan,
-  Preview, Query, RecordEntry, Result, Rollout, Store, Tile, Workspace, Write } from './model.ts'
+  PerformanceReport, Preview, Query, RecordEntry, Result, Rollout, SignalSource, Store, Tile, Workspace, Write } from './model.ts'
 
 function validateSubjects(input: string[]) {
   check(Array.isArray(input) && input.length && input.length <= 50_000, 'Supply 1–50,000 eligible subjects.')
@@ -136,7 +136,7 @@ function population(config: Workspace, subjects: string[]) {
     }
     function audience(row: Rollout): Audience {
       const selected = masks.get(row.id)
-      const tested = row.plan.rule.kind === 'experiment' ? grantsFor(row) : 0n
+      const tested = row.plan.rule.kind !== 'user' ? grantsFor(row) : 0n
       let matched = 0, overlap = 0, controlOverrides = 0
       if (selected) for (let i = 0; i < subjects.length; i++) {
         if (selected[i]) {
@@ -222,7 +222,7 @@ async function digest(value: unknown) {
 type Access = {
   actor: string, writable: boolean,
   readAudience?: () => Promise<string[]>,
-  lookup?: (issue: string, event: string) => Promise<Occurrence>,
+  signal?: SignalSource,
 }
 
 export function createManager(config: Workspace, store: Store, access: Access) {
@@ -250,7 +250,7 @@ export function createManager(config: Workspace, store: Store, access: Access) {
       catalog, version, actor, writable: access.writable, coverage, canUpdateAudience,
       items: rows.map(rollout => ({ rollout, audience: audience(rollout) })),
       history: entries.map(({ operation, fingerprint, version, ...entry }) => entry).reverse(),
-      signal: access.lookup ? sample ? 'sample' : 'connected' : 'off',
+      signal: access.signal ? sample ? 'sample' : 'connected' : 'off',
     }
   }
 
@@ -331,19 +331,29 @@ export function createManager(config: Workspace, store: Store, access: Access) {
     if (!await store.append(expected, entry, nextSubjects) && !replay((await store.read()).entries)) throw stale()
   }
 
-  async function run(query: Query): Promise<Board | Preview | Account | Occurrence | AudiencePreview> {
+  async function run(query: Query): Promise<Board | Preview | Account | Occurrence | AudiencePreview | PerformanceReport> {
     if (query?.kind === 'read') return board()
     if (query?.kind === 'write') { await commit(query.write); return board() }
     if (query?.kind === 'signal') {
-      check(access.lookup, 'Signal is not configured.')
+      check(access.signal, 'Signal is not configured.')
       check(/^[a-z0-9][a-z0-9_-]{0,99}$/i.test(identifier(query.issue, 'issue ID')) &&
         /^[a-z0-9_][a-z0-9_-]{0,63}$/i.test(identifier(query.event, 'event ID')), 'Enter an issue and an event ID.')
-      return access.lookup(query.issue, query.event)
+      return access.signal.lookup(query.issue, query.event)
     }
-    check(query?.kind === 'preview' || query?.kind === 'account' || query?.kind === 'audience', 'Unknown request.')
+    check(query?.kind === 'preview' || query?.kind === 'account' || query?.kind === 'audience' ||
+      query?.kind === 'performance', 'Unknown request.')
     const { version, entries, subjects } = await store.read()
     if (query.expected !== version) throw stale()
     const plans = entries.filter(isRollout)
+    if (query.kind === 'performance') {
+      check(access.signal, 'Signal is not configured.')
+      check([1, 24, 168, 720].includes(query.hours), 'Choose a supported time window.')
+      const entry = plans.find(e => e.revision === query.revision)
+      const tile = tiles.find(t => t.id === query.tile)
+      check(entry?.rollout.status === 'live' && tile && entry.rollout.plan.allowed.includes(tile.id),
+        'Choose a published revision and one of its functions.')
+      return access.signal.performance(entry, tile, query.hours)
+    }
     if (query.kind === 'audience') return (await audienceChange(plans, subjects ?? config.subjects)).preview
     const { compare, inspect, eligible } = active(subjects)
     if (query.kind === 'preview') return compare(plans, query.edit)
@@ -356,17 +366,44 @@ export function createManager(config: Workspace, store: Store, access: Access) {
   async function liveSnapshot() {
     if (store.live) return store.live()
     const { entries, subjects } = await store.read()
-    return { rows: currentRollouts(entries.filter(isRollout)), subjects }
+    const latest = new Map(entries.filter(isRollout).map(e => [e.rollout.id, { ...e.rollout, version: e.version }]))
+    return { rows: [...latest.values()].filter(row => row.status === 'live'), subjects }
+  }
+
+  // Use one approved audience and one set of grants for both delivery and
+  // attribution. No Signal I/O, raw user IDs, rollout names or keys here.
+  async function selection(subject: string, measure = false) {
+    const { rows, subjects } = await liveSnapshot()
+    const { eligible, inspect } = active(subjects)
+    if (!eligible.has(subject)) return { tiles: [] }
+    const { grants } = await inspect(subject, rows)
+    const sources = new Map(grants.map(g => [g.id, g.sources]))
+    const selected = tiles.filter(t => sources.has(t.id)).map(({ id, revision }) => ({ id, revision }))
+    const key = access.signal?.routeKey
+    if (!measure || !key) return { tiles: selected }
+    const routes = new Map<string, string[]>()
+    for (const row of rows) {
+      const { allowed, rule } = row.plan
+      const matched = sources.get(allowed[0])?.includes(row.id)
+      // Never invent a control group for a one-person repair. Omit controls
+      // getting any tested function from another source, even on other tiles.
+      if (!matched && (rule.kind === 'user' || allowed.some(id => sources.has(id)))) continue
+      for (const id of allowed) {
+        const target = routes.get(id) ?? []
+        target.push(key(row.version, tiles.find(t => t.id === id)!))
+        routes.set(id, target)
+      }
+    }
+    const measurements = tiles.flatMap(({ id, revision }) => {
+      const keys = routes.get(id)
+      return keys ? [{ id, revision, routes: keys }] : []
+    })
+    return { tiles: selected, measurements }
   }
 
   return {
     request: (<Q extends Query>(query: Q) => run(query) as Promise<Result<Q>>) satisfies Client['request'],
-    async grants(subject: string) {
-      const { rows, subjects } = await liveSnapshot()
-      const { eligible, inspect } = active(subjects)
-      if (!eligible.has(subject)) return []
-      const { grants } = await inspect(subject, rows)
-      return tiles.filter(tile => grants.some(g => tile.id === g.id)).map(({ id, revision }) => ({ id, revision }))
-    },
+    selection,
+    async grants(subject: string) { return (await selection(subject)).tiles },
   }
 }

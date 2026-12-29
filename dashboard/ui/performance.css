@@ -1,0 +1,118 @@
+.signal-summary {
+  margin-top: 14px; width: 100%; display: flex; align-items: center; gap: 12px;
+  text-align: left; padding: 4px 8px; border-radius: 8px; font-size: 14px;
+}
+.signal-summary:hover { background: #f5f8fe }
+.signal-summary > svg { color: var(--blue); width: 20px; height: 20px }
+.signal-summary .link { white-space: nowrap; margin-left: auto; font-size: 13px }
+.connect-signal { margin-top: 14px; font-size: 13px }
+.performance { margin-bottom: 22px; overflow: hidden; font-variant-numeric: tabular-nums }
+.performance-head {
+  padding: 21px 26px; background: #111e3a; color: #fff; flex-wrap: wrap;
+}
+.performance-head h2 { color: inherit }
+.performance-head .tools { gap: 12px }
+.performance-head .link { color: #bed0ff }
+.performance-head .run-sample { color: #0d363b; background: #6ee7cf; border: none; font-size: 13px }
+.performance-head .run-sample:hover { color: #0d363b; background: #95f6df }
+.run-sample svg { width: 14px; height: 14px }
+.local-note { padding: 12px 25px; color: #145459; background: #e4faf5; font-size: 14px }
+.sample-label { color: #8df4dc; background: #1c414e; border-radius: 6px; padding: 4px 9px; font-size: 12px; font-weight: 680 }
+.time-window { display: flex; border-radius: 9px; padding: 3px; background: #263554 }
+.time-window button { color: #ccd6ec; font-size: 13px; font-weight: 680; min-width: 44px; height: 31px; border-radius: 7px }
+.time-window button:hover { color: white; background: #354668 }
+.time-window button[aria-pressed=true] { color: #14274b; background: white }
+.performance-head .icon { background: #263554; color: white; border-color: #394967 }
+.performance-body { display: grid; grid-template-columns: minmax(352px, 35%) minmax(0, 1fr) }
+.measure-list { padding: 22px 16px; background: #fbfcff; border-right: 1px solid var(--line) }
+.measure-list > .row { margin: 0 9px 13px; min-height: 26px; flex-wrap: wrap; gap: 6px }
+.measure-list .icon { width: 27px; height: 27px }
+.measure-list .tools { gap: 2px }
+.measure-list .tools small { margin-right: 7px }
+.measure-item {
+  display: block; width: 100%; text-align: left; border-radius: 11px; padding: 15px 14px;
+  border: 1px solid transparent; margin-bottom: 5px;
+}
+.measure-item .row { gap: 10px }
+.measure-item strong { margin-right: auto; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.measure-item .badge { flex-shrink: 0 }
+.measure-item small { margin-top: 4px; line-height: 1.5 }
+.measure-item .glyph { width: 30px; height: 30px; flex-shrink: 0 }
+.measure-item .glyph svg { width: 16px; height: 16px }
+.measure-item[aria-pressed=true] { background: #eef3ff; border-color: #c6d6ff }
+.measure-item[aria-pressed=true] strong { color: #1844dc }
+.measure-item[aria-pressed=false]:hover { background: #f1f5fc }
+.measure-item[aria-pressed=true] small { color: #405885 }
+.signal-detail { padding: 24px 30px 22px; min-width: 0 }
+.signal-detail > .row { flex-wrap: wrap; gap: 8px }
+.signal-detail > .row h3 { font-size: 22px }
+.report-filters { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin: 16px 0 10px }
+.report-filters .status-filter { min-width: 0; max-width: 100%; background: #f9fbff }
+.report-filters select { max-width: 100%; text-overflow: ellipsis }
+.observations { margin-top: 17px }
+.observations > * + * { margin-top: 12px }
+.observations > p:only-child, .no-calls { padding: 50px 0; text-align: center }
+.no-calls > svg { width: 28px; height: 28px; margin-bottom: 8px; color: #718ac5 }
+.no-calls p { margin: 6px auto 12px; max-width: 44ch; font-size: 14px }
+.no-calls a { font-size: 14px }
+.comparison-table table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 15px }
+.comparison-table th, .comparison-table td {
+  padding: 10px 8px; border-bottom: 1px solid #e7ecf5; text-align: right; font-weight: 630; overflow-wrap: anywhere;
+}
+.comparison-table th:first-child { text-align: left; padding-left: 0; font-size: 14px; color: #475777 }
+.comparison-table tr > :last-child { padding-right: 0 }
+.comparison-table thead th { color: #475777; font-size: 13px; font-weight: 670 }
+.comparison-table thead .dot { display: inline-block; margin-right: 6px }
+.comparison-table .base { background: #8394b7 }
+.comparison-table .override { background: #2a56fa }
+.comparison-table .higher { color: #ad3f1a }
+.comparison-table .lower { color: #06745d }
+.comparison-table .metric-bar { display: block; height: 5px; border-radius: 4px; margin-top: 5px; background: #ecf0f7; overflow: hidden }
+.metric-bar i { display: block; height: 100%; border-radius: inherit }
+.small-sample { color: #815312 }
+.report-links, .report-links span { display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 13px }
+.report-links span { gap: 10px }
+.report-links svg { width: 14px; height: 14px }
+.performance-note { padding: 15px 26px; border-top: 1px solid var(--line); font-size: 13px }
+@media (max-width: 1020px) {
+  .performance-body { grid-template-columns: minmax(290px, 34%) minmax(0, 1fr) }
+  .signal-detail { padding: 20px }
+  .measure-list { padding-inline: 9px }
+  .measure-item { padding: 12px 9px }
+}
+@media (max-width: 850px) {
+  .performance-body { display: block }
+  .measure-list { border: none; border-bottom: 1px solid var(--line); padding: 15px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px }
+  .measure-list > .row { grid-column: 1 / -1; margin: 0 4px 4px }
+  .measure-item { margin: 0 }
+}
+@media (max-width: 640px) {
+  .performance-head { padding: 17px 16px; gap: 13px }
+  .performance-head h2 { font-size: 21px }
+  .performance-head .tools { gap: 7px }
+  .measure-list { display: block; padding: 10px }
+  .measure-item { padding: 9px; font-size: 14px }
+  .measure-item .row { gap: 8px }
+  .measure-item .glyph { width: 23px; height: 23px }
+  .measure-item small { font-size: 12px; margin-top: 1px }
+  .performance-head .run-sample { padding: 0 10px }
+  .time-window button { min-width: 37px }
+  .local-note { padding: 12px 16px }
+  .signal-detail { padding: 18px 14px }
+  .signal-detail > .row h3 { font-size: 20px }
+  .signal-detail small, .performance-note { font-size: 12px }
+  .performance-note { padding: 12px 15px }
+  .report-filters { margin-block: 12px 7px; gap: 6px }
+  .comparison-table table, .comparison-table th:first-child, .comparison-table thead th { font-size: 13px }
+  .comparison-table td, .comparison-table th { padding: 9px 3px }
+  .comparison-table thead .dot { display: none }
+  .comparison-table th:first-child { width: 24% }
+  .comparison-table th:nth-child(3) { width: 29% }
+  .signal-summary { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; padding: 3px 5px }
+  .signal-summary > svg { align-self: start; grid-row: span 2 }
+  .signal-summary .link { margin: 0 }
+}
+@media (max-width: 375px) {
+  .comparison-table table, .comparison-table th:first-child, .comparison-table thead th { font-size: 12px }
+  .signal-detail { padding-inline: 11px }
+}

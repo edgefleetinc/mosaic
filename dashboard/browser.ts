@@ -1,7 +1,7 @@
 import { createManager } from './engine.ts'
 import { memoryStore, sample, sampleSignal, seededEntries } from './sample.ts'
 import { stale } from './model.ts'
-import type { Client, Store, RecordEntry } from './model.ts'
+import type { Client, Store, RecordEntry, SampleRun } from './model.ts'
 
 function database(seed: RecordEntry[]): Promise<Store & { reset: (expected: string) => Promise<void> }> {
   return new Promise((resolve, reject) => {
@@ -53,14 +53,19 @@ function database(seed: RecordEntry[]): Promise<Store & { reset: (expected: stri
   })
 }
 
-export async function browserClient(): Promise<Client> {
+export async function browserClient(run: (entries: RecordEntry[]) => Promise<SampleRun>): Promise<Client> {
   const seed = await seededEntries()
   const persistent = await database(seed).catch(() => null)
   const store = persistent ?? memoryStore(seed)
   const channel = persistent && typeof BroadcastChannel === 'function' ? new BroadcastChannel('mosaic-editor-sample-v1') : null
-  const manager = createManager(sample, store, { actor: 'You', writable: true, lookup: sampleSignal })
+  const manager = createManager(sample, store, { actor: 'You', writable: true, signal: sampleSignal })
   return {
     mode: persistent ? 'demo' : 'memory',
+    async runSample(expected) {
+      const { version, entries } = await store.read()
+      if (version !== expected) throw stale()
+      return run(entries)
+    },
     resetSample: persistent ? async expected => {
       await persistent.reset(expected)
       channel?.postMessage('updated')

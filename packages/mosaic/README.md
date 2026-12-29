@@ -53,7 +53,7 @@ const active = inspectOverride(restoreTabs)
 // null for base, or { id: 't_17', revision: 'r_1', scope: 'user' }
 ```
 
-The server verifies the session, checks current grants and returns JSON `null` for base or a selection with a future `expiresAt` in Unix milliseconds. A matching alias and exact ID and revision are required. See the [JWT walkthrough](../../examples/rollouts/README.md#verify-the-identity-on-your-server) and [executable resolver](../../examples/rollouts/selection.mjs).
+The server verifies the session, checks current grants and returns JSON `null` for ordinary base or a selection with a future `expiresAt` in Unix milliseconds. An opted-in performance control can have a selection with `tiles: []` and no alias. Its status remains `base`. A matching alias and exact ID and revision are required. See the [JWT walkthrough](../../examples/rollouts/README.md#verify-the-identity-on-your-server) and [executable resolver](../../examples/rollouts/selection.mjs).
 
 - `refresh` synchronously clears the previous selection and aborts earlier loads. The default timeout is 10 seconds. The context ignores late results. A malformed, stale, unavailable or incompatible response falls back to base. Pass `available` for all-or-nothing catalog validation.
 - Call `context.clear()` on logout. Refresh at login, account and membership changes, app resume and explicit rollback. Neither revocation nor expiry can undo completed work. Keep a context per client session. Never share mutable selection state across SSR requests.
@@ -204,6 +204,8 @@ export const startInstance = createStart(() => ({
 Keep server output and source maps private. Reserve `/_mosaic/` for the Node handler and `__mosaic_base` for recovery. Use same-origin HTTPS with secure session cookies, allow same-origin scripts and fetches in CSP, and bypass static caching, prerendering and service workers for personalized responses. Never expose a private source tree under the public application's dev or static server.
 
 ## Failure handling and Signal
+
+To compare prebundled synchronous functions, enable [dashboard measurement](../../dashboard/README.md#signal) and add `onExecution: signalPerformance(Sentry, { sampleRate: 0.1 })` to `createBundledContext`. Import `signalPerformance` from `@edgecode/mosaic/signal`. Pass an explicit fraction from 0 to 1. The hook samples both successful calls and exceptions at that rate. Selection, inspection and creating a React element emit no call. Unmeasured selections keep their usual behavior. A custom `onExecution` observer receives only `routes`, `arm`, `durationMs` and `failed`.
 
 Pass `onFailure: signalReporter(Sentry)` to `withMosaic` and `hydrateMosaic`, or to your public context. Import `signalReporter` from `@edgecode/mosaic/signal` and supply the host's configured Sentry-compatible SDK. The [example recorder](../../examples/tanstack/src/diagnostics.ts) works offline. See the [Signal contract](../../docs/signal.md) for supported fields and remaining work.
 

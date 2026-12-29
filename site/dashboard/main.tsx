@@ -4,7 +4,7 @@ import { parsePlan } from '../../dashboard/engine.ts'
 import catalog from '../../examples/rollouts/catalog.json'
 import { App } from '../../dashboard/ui/App'
 import { StartupFailure } from '../../dashboard/ui/shared'
-import { simulate } from './simulate'
+import { runSample, simulate } from './simulate'
 
 // The homepage can prefill an unsaved canary. Only accept a sample percentage
 // and public tile IDs. The URL never carries an account, key or write action.
@@ -22,7 +22,8 @@ function homepagePlan() {
   } catch { return }
 }
 
+const showSignal = location.hash === '#signal'
 const initial = homepagePlan()
 const root = createRoot(document.getElementById('root')!)
-browserClient().then(client => root.render(<App client={{ ...client, simulate }} initial={initial} />))
+browserClient(runSample).then(client => root.render(<App client={{ ...client, simulate }} initial={initial} showSignal={showSignal} />))
   .catch(() => root.render(<StartupFailure />))

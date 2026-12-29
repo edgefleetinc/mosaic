@@ -205,27 +205,31 @@ test('two SQLite connections enforce one compare-and-swap, idempotent retry and 
 
 test('Signal pins issue, event, environment, release and exact tile, and never returns raw telemetry', async () => {
   const event = { eventId: 'event-17', environment: sample.environment, release: sample.release,
-    tags: { 'mosaic.tile': 't_17', 'mosaic.revision': 'r_1', 'mosaic.phase': 'render', other: 'sensitive' },
+    tags: { component: 'mosaic.t_17.r_1.', service: 'mosaic.render.fallback', other: 'sensitive' },
     message: 'sensitive' }
   let data = { issue: { id: 'WEB-7', occurrence: event } }
-  const lookup = signalReader(sample, 'example', 'web', 'fixture', async (url, opts) => {
+  const signal = signalReader(sample, 'example', 'web', 'fixture', async (url, opts) => {
     assert.equal(url, 'https://signal.edgecode.dev/api/cli/example/web/issues/WEB-7?eventId=event-17')
     assert.equal(opts.redirect, 'error')
     assert.equal(opts.headers.Authorization, 'Bearer fixture')
-    return Response.json(data)
+    return Response.json({ project: 'web', ...data })
   })
-  const request = createManager(sample, memoryStore(), { ...operator, lookup }).request
+  const request = createManager(sample, memoryStore(), { ...operator, signal }).request
   const query = { kind: 'signal', issue: 'WEB-7', event: 'event-17' }
-  assert.deepEqual(await request(query), { tile: 't_17', revision: 'r_1', phase: 'render', issue: query.issue, event: query.event })
+  assert.deepEqual(await request(query), { tile: 't_17', revision: 'r_1', phase: 'render', outcome: 'fallback', issue: query.issue, event: query.event })
+  for (const project of [undefined, 'another']) {
+    data = { project, issue: { id: query.issue, occurrence: event } }
+    await assert.rejects(request(query), { status: 502 })
+  }
   for (const mismatch of [{ release: 'other' }, { eventId: 'latest' }, { environment: 'other' },
-    { tags: { ...event.tags, 'mosaic.revision': 'stale' } }]) {
+    { tags: { ...event.tags, component: 'mosaic.t_17.stale.' } }, { tags: {} }]) {
     data = { issue: { id: query.issue, occurrence: { ...event, ...mismatch } } }
     await assert.rejects(request(query), { status: 422 })
   }
   data = { issue: { id: query.issue, latest: event } }
   await assert.rejects(request(query), { status: 422 })
   await assert.rejects(request({ ...query, event: '' }))
-  assert.equal((await sampleSignal('EDITOR-42', 'demo-event-17')).tile, 't_17')
+  assert.equal((await sampleSignal.lookup('EDITOR-42', 'demo-event-17')).tile, 't_17')
 })
 
 test('real operator API and verified JWT refresh apply a one-user fix and revoke it on the original token', async t => {

@@ -2,7 +2,7 @@
 
 [Open the sandbox](https://mosaic.edgecode.dev/dashboard/) · [Connect an app](#connect-an-app) · [Signal](#signal) · [Plugin guide](../packages/mosaic/README.md)
 
-Choose one or more functions that shipped with your app. Preview which accounts will change, compare a specific session and publish or undo just that rule. **Reach counts assignments.** Track executions and outcomes in your app to judge reliability or an experiment.
+Choose one or more functions that shipped with your app. Preview which accounts will change, compare a specific session and publish or undo just that rule. **Reach counts assignments.** [Signal](#signal) measures sampled function calls, exceptions and latency for each publication. Track business outcomes separately.
 
 | Workspace | Where changes live | Who it affects |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ export async function getSelection(accessToken) {
 }
 ```
 
-Return the result from your app's selection route with `Cache-Control: private, no-store`. A valid token with no eligible grants returns JSON `null`. Otherwise the response contains only release, alias, selected IDs and revisions, plus `expiresAt` in Unix milliseconds capped at five minutes and the JWT expiry. A rejected token returns 401. A different release returns 409. On errors, clear stale grants and fall back to the base implementation.
+Return the result from your app's selection route with `Cache-Control: private, no-store`. By default a valid token with no eligible grants returns JSON `null`. A grant contains the release, alias, selected IDs and revisions, plus `expiresAt` in Unix milliseconds capped at five minutes and the JWT expiry. [Performance measurement](#signal) can also return a base selection with zero grants. A rejected token returns 401. A different release returns 409. On errors, clear stale grants and fall back to the base implementation.
 
 Use [`createBundledContext`](../packages/mosaic/README.md) with the same release and available tiles. Call `context.refresh` at login, after assignment changes, on resume and before expiry. Call `context.clear()` on logout or an account switch. Keep the selection request in the authenticated host, such as Electron's main process. This service has no push channel. A rollback affects the next refresh and cannot retract downloaded code or undo prior side effects.
 
@@ -110,10 +110,44 @@ For a runnable integration test, run `npm run build && npm run build:dashboard &
 
 ## Signal
 
-The sandbox has a synthetic occurrence, `EDITOR-42` / `demo-event-17`. Open **Signal → Find occurrence** to see the matching tile and current rollouts. **Draft hotfix** copies an event reference into the reason. The account and functions stay unselected until you confirm both independently.
+Open [Signal performance](https://mosaic.edgecode.dev/dashboard/#signal) or choose **View performance** on a published rollout. Select a rollout, revision, function and time window. The list summarizes the first selected function on each rollout’s latest publication. The detail view can show any function from an earlier publication, including after a pause or rollback.
 
-For a configured workspace, add `"signal": { "org": "example", "project": "editor" }` to `dashboard.json` before creating the database and inject a project-scoped read token as `SIGNAL_AUTH_TOKEN` on the server. Configure the host [Signal SDK integration](../docs/signal.md) with matching release and environment.
+**Try it without credentials.** The public sandbox starts with illustrative data. Choose **Run 100 startups** to execute the compiled code for all 100 sample accounts. Five saved tab lists are damaged. With the original assignments, the canary restores 10 workspaces with no exceptions. Four of the 90 base calls fail and skip extension loading. Publish a larger canary, run it again and check which calls changed. Timings depend on your browser. Local results stay on that screen and the sample sends nothing to Signal.
 
-The [reader](server/signal.ts) requests only the specified issue and event through the Signal CLI API. It checks `issue.id` and `issue.occurrence` fields `eventId`, `environment`, `release` and tags `mosaic.tile` and `mosaic.revision` against the configured catalog. The dashboard receives only those references and recognized phase and outcome values. Missing tags, stale revisions or a substituted latest event cannot resolve the lookup. Untagged base exceptions require a separate investigation.
+### Connect your release
 
-The current list of rollouts using a function cannot establish which one caused an earlier error or identify the user. Verify the subject separately and inspect its grants. Signal cannot authorize a publish or trigger rollback. The dashboard works without Signal. The optional API reader has fixture coverage and still needs verification against a live project before operational use.
+1. Set `"signal": { "org": "example", "project": "editor" }` in the [dashboard config](#connect-an-app) using your Signal slugs. The project is part of the database binding. If adding Signal to a previously unbound workspace, start a separate database and review the plans before switching selection traffic. Keep the original database for its history.
+2. Inject a project-scoped CLI read token as `SIGNAL_AUTH_TOKEN` on the dashboard server. Enable **performance read** for route summaries and **issue read** for exact occurrences. Both operator and viewer roles can see the returned aggregates. Keep the token out of public builds and app clients.
+3. Configure the host’s existing Sentry-compatible SDK with the Signal project DSN, the catalog release (such as `editor@1`) and the exact dashboard environment. Review the SDK’s event processors, request metadata, user context and breadcrumbs for sensitive data. Use a scope with only approved metadata. Give independently measured functions separate tiles.
+4. Upgrade the bundled client and the backend’s `readSelection` together. Add `'X-Mosaic-Performance': '1'` alongside `'X-Mosaic-Release'` in the [server-side selection request](#serve-the-current-selection). Forward the validated response intact. A measured control has `tiles: []`, opaque `measurements` and no selector. It stays on base. Treat `tiles.length` as the grant count. Never authorize an override from a measurement key.
+5. Enable the hooks in the context your Vite or Metro plugin uses. This example samples 10% of calls in each group. Use the same rate for both groups and keep it stable during the comparison. Estimate volume before enabling it on frequently called functions.
+
+```ts
+// src/context.ts
+import * as Sentry from '@sentry/browser'
+import { createBundledContext } from '@edgecode/mosaic/bundled'
+import { signalPerformance, signalReporter } from '@edgecode/mosaic/signal'
+import catalog from '../catalog.json'
+
+export const context = createBundledContext({
+  release: catalog.release,
+  available: catalog.tiles,
+  onExecution: signalPerformance(Sentry, { sampleRate: 0.1 }),
+  onFailure: signalReporter(Sentry),
+})
+```
+
+Keep the usual [refresh and logout lifecycle](../packages/mosaic/README.md#public-variants). Verify in a test environment with two eligible accounts on opposite sides of a canary. Set `sampleRate: 1` for the test, refresh both selections and invoke the function in both sessions. In **Signal**, refresh the report and check the base and canary counts. Follow the group links to inspect Signal’s timeline or a recent trace. A new publication starts with no data. The old one remains selectable.
+
+### Read the comparison
+
+- **Calls** count sampled synchronous function executions. A thrown exception counts as a failure. Returned error values, React renders, asynchronous completion, private TanStack delivery and conversion outcomes are outside this measurement. Multiple exports in one tile share a report. A single account can call a function repeatedly.
+- **Canary and A/B** show the override minus base. Failure rate changes use percentage points. Median, p95 and p99 differences use milliseconds. A hotfix has no control group. Check the affected account directly. A missing group has no comparison. Few calls can make tail latency and failure rates unstable.
+- **Overlap** matters. Each granting rollout receives a sample for a shared override. Do not sum those rollouts. Anyone receiving any tested tile through another rollout is excluded from that rollout’s base group. Other differences between populations may remain. Membership changes apply at the next refresh and can affect comparisons within one revision.
+- **Time and source** describe what Signal returned. Retention can shorten the selected window. The recent sample covers up to the last hour if indexed history is unavailable or empty. It can be incomplete. No results may also mean sampling, filters, missing instrumentation or an SDK delivery problem. Check the release and environment before drawing conclusions. See the [wire contract](../docs/signal.md#rollout-performance) for details.
+
+### Find an occurrence
+
+Try **Signal → Find occurrence** with `EDITOR-42` and `demo-event-17` in the sandbox. The [reader](server/signal.ts) checks the project, issue, exact event, environment, release and bounded tile reference. Signal’s CLI exposes the `component` and `service` tags used by `signalReporter`. An older event missing the reference or a substituted latest event cannot resolve to a tile.
+
+The matching rollouts are the current users of that tile. They cannot prove which rule caused an earlier event or identify the account. **Draft hotfix** only copies an event reference into the reason. Confirm the subject and choose the functions independently. Signal can neither authorize a change nor trigger rollback. Rollout management and selection work during a Signal outage.
