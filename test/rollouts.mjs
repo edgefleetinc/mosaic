@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 // One acceptance contract for the site, Expo web export and real Electron.
-export async function exerciseRollouts(page) {
+export async function exerciseRollouts(page, { startWithFix = false } = {}) {
   const button = name => page.getByRole('button', { name, exact: true })
   const visible = text => page.getByText(text, { exact: true }).waitFor()
   const event = page.getByText(/^Event [a-f0-9]{8} · \d+ captured$/)
@@ -99,6 +99,7 @@ export async function exerciseRollouts(page) {
     if (login === 1) await button('Sign in again').click()
   }
   await button('Targeted hotfix').click()
-  await visible('Startup failed')
+  await visible(startWithFix ? 'Only Maya gets the fix' : 'Startup failed')
+  if (startWithFix) assert.equal(await page.getByText('Startup failed').count(), 0)
   assert.equal(await draft.inputValue(), 'Reviewing now')
 }

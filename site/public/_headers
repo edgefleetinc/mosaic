@@ -3,8 +3,13 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
   Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
 
-# This is a static sample workspace. Real operator traffic belongs to the self-hosted server.
+# Only the Mosaic Worker can authorize a dashboard session. No telemetry endpoints.
 /dashboard/*
-  Cache-Control: public, max-age=0, must-revalidate, no-transform
-  Content-Security-Policy: default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Cache-Control: private, no-store, no-transform
+  Content-Security-Policy: default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+
+/sign-in/*
+  Cache-Control: private, no-store, no-transform
+  Content-Security-Policy: default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: no-referrer

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import source from 'virtual:examples'
 import { createDemoSessions } from '../../examples/rollouts/demo.mjs'
-import { RolloutPanel } from '../../examples/rollouts/RolloutPanel'
+import { Walkthrough } from './Walkthrough'
 import type { DemoSessions } from '../../examples/rollouts/useRollout'
 
 // The playground runs the issuer in this tab with a new disposable key.
@@ -26,7 +26,7 @@ export function Copy({ code, label = 'Copy' }: { code: string, label?: string })
 const files = {
   'Hotfix': 'restore.user.s1.ts',
   'Base function': 'restore.ts',
-  'Verify the JWT': 'selection.mjs',
+  'Check sign-in': 'selection.mjs',
   'Rollout rules': 'policies.mjs',
   'Tile catalog': 'catalog.json',
   'Extensions': 'extensions.user.s1.ts',
@@ -40,10 +40,12 @@ function Code({ repo }: { repo: string }) {
   const tokens = code.split(/(\/\/[^\n]*|'.*?'|\b(?:export|return|function|import|type|from|const|number|string|boolean|async|await|if|throw|interface|restoreTabs|loadExtensions|jwtVerify|createRollout)\b)/g)
   return <section id="source" aria-label="Example source">
     <div>
-      <div className="eyebrow">Inside the build</div>
-      <h2>From JWT to function</h2>
-      <p>Verify the token on your server. Its <code>sub</code> identifies the user. In this demo, Maya’s <code>user_290</code> matches the hotfix rule. Leo’s <code>user_118</code> keeps the original code.</p>
-      <p>Each override file is a tile. The server selects tile <code>t_17</code> with alias <code>s1</code>. The app keeps importing <code>restoreTabs</code> from <code>./restore</code>.</p>
+      <div className="eyebrow">Inside the hotfix</div>
+      <h2>How Maya gets the fix</h2>
+      <p>Maya needs to get back to her last file without reopening every tab. You ship a second version of <code>restoreTabs</code> that does just that.</p>
+      <p>When Maya signs in, your server checks her account ID against the rollout rule. Only Maya matches. Leo still gets all three tabs, and your app keeps the same import.</p>
+      {selected === 'Check sign-in' && <p>The server verifies the access token (JWT) before reading the account ID from <code>sub</code>.</p>}
+      {selected === 'Rollout rules' && <p>The hotfix rule matches Maya’s ID <code>user_290</code> and selects the fix <code>t_17</code>.</p>}
       <div className="sourceTabs" role="group" aria-label="Source files">
         {(Object.keys(files) as Source[]).map(key =>
           <button key={key} aria-pressed={key === selected} onClick={() => setSelected(key)}>{key}</button>)}
@@ -68,15 +70,12 @@ function Code({ repo }: { repo: string }) {
 
 export function Demo({ repo }: { repo: string }) {
   return <>
-    <section id="demo" aria-label="Live examples">
-      <div className="demoBar">
-        <h2><i />Live examples</h2>
-        <a href={repo + '/tree/main/examples/rollouts'}>View the example on GitHub ↗</a>
-      </div>
-      <RolloutPanel sessions={sessions} initialMode={example === 'canary' || example === 'ab' ? example : 'hotfix'}
-        dashboardLink={({ percent, allowed }) => '/dashboard/#canary=' + percent + '&tiles=' + allowed.join(',')} />
-      <p>This tab verifies two synthetic JWTs and records Signal events locally. Switching examples resets the plan. <a href="#source">See the code ↓</a></p>
-      <p><a href="/dashboard/">Manage multiple rollouts in the dashboard →</a></p>
+    <section id="demo" aria-label="Rollout examples">
+      <Walkthrough sessions={sessions} initialMode={example === 'canary' || example === 'ab' ? example : 'hotfix'} />
+      <p>Both accounts are fictional. The code runs in this tab and Signal events stay here.</p>
+      <p className="demoLinks"><a href="#source">See the code ↓</a>
+        <a href={repo + '/tree/main/examples/rollouts'}>View on GitHub ↗</a>
+        <a href="/dashboard/">Sign in to manage rollouts →</a></p>
     </section>
     <Code repo={repo} />
   </>

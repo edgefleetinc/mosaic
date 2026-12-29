@@ -41,7 +41,7 @@ function open(workspace: Workspace, restore: typeof restoreTabs, load: typeof lo
   }
 }
 
-export function useRollout(sessions: DemoSessions, initialMode: Mode = 'hotfix') {
+export function useRollout(sessions: DemoSessions, initialMode: Mode = 'hotfix', startWithFix = false) {
   const target = useSyncExternalStore(context.subscribe, context.getSnapshot)
   const other = useSyncExternalStore(control.subscribe, control.getSnapshot)
   const event = useSyncExternalStore(occurrence.subscribe, occurrence.current)
@@ -79,17 +79,23 @@ export function useRollout(sessions: DemoSessions, initialMode: Mode = 'hotfix')
     })
   }
 
+  function startingPolicy(next: Mode): Policy {
+    if (next === 'ab') return 'split'
+    return next === 'hotfix' && startWithFix ? 'hotfix' : 'off'
+  }
+
   useEffect(() => {
-    apply(initialMode === 'ab' ? 'split' : 'off', initialMode)
+    apply(startingPolicy(initialMode), initialMode)
     return () => {
       operation.current?.abort()
       context.clear()
       control.clear()
     }
-  }, [sessions, initialMode])
+  }, [sessions, initialMode, startWithFix])
 
-  const maya = useMemo(() => started && target.status !== 'loading'
-    ? open(mode === 'hotfix' ? damaged : normal, restoreTabs, loadExtensions) : null, [target, mode, started])
+  const awaitingFix = startWithFix && mode === 'hotfix' && policy === 'hotfix' && !target.selection
+  const maya = useMemo(() => started && target.status !== 'loading' && !awaitingFix
+    ? open(mode === 'hotfix' ? damaged : normal, restoreTabs, loadExtensions) : null, [target, mode, started, awaitingFix])
   const leo = useMemo(() => started && other.status !== 'loading'
     ? open(normal, restoreControl, controlExtensions) : null, [other, started])
 
@@ -116,7 +122,7 @@ export function useRollout(sessions: DemoSessions, initialMode: Mode = 'hotfix')
     : { percent: 0, allowed: [catalog.tiles[0].id] }, [policy])
   const canary = useCanary(sessions, live, mode === 'canary' && !loading && !offline)
   const description = mode === 'hotfix'
-    ? 'Maya’s saved tab list is corrupt. Skip it for her account while Leo keeps all his tabs.'
+    ? 'Open just the last file for Maya while Leo keeps all his tabs.'
     : mode === 'canary'
     ? 'Pick your startup changes. Try 1% to reach Maya, then 10% to include Leo. Preview before applying.'
     : 'A opens every tab. B opens the last file. Compare file reads on identical workspaces, then sign in again.'
@@ -127,10 +133,10 @@ export function useRollout(sessions: DemoSessions, initialMode: Mode = 'hotfix')
       : mode === 'hotfix' ? 'The fix opens the last file and leaves the saved list intact. Leo’s draft stays in place.'
       : mode === 'canary' ? 'The two sessions above show the applied rule. Roll back to restore both defaults.'
       : 'Two test accounts show assignment stability. This sample can’t establish a winner.',
-    choose(next: Mode) {
-      if (next === mode) return
+    choose(next: Mode, restart = false) {
+      if (next === mode && !restart) return
       setLogins(1)
-      apply(next === 'ab' ? 'split' : 'off', next)
+      apply(startingPolicy(next), next)
     },
     apply,
     rollBack() { apply({ percent: 0, allowed: live.allowed }) },

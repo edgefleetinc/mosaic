@@ -3,28 +3,29 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { chromium, firefox, webkit } from 'playwright-core'
-import { preview } from 'vite'
+import { hosted } from './hosted-fixture.mjs'
+import { sample, seededEntries } from '../dashboard/sample.ts'
+import { serveDashboard } from '../dashboard/server/http.ts'
+import { openLog } from '../dashboard/server/log.ts'
 import { start } from '../dashboard/server/main.ts'
 import { dashboardFixture } from './dashboard-fixture.mjs'
 
-// A live URL exercises only the static browser sandbox in disposable profiles.
+// A live URL verifies the signed-out gate only. Local tests exercise real Worker code with a fake relay.
 // The operator and JWT tests always use a private temporary directory on loopback.
 const live = process.argv[2]
 const headers = await readFile('site/dist/_headers', 'utf8')
 const policy = headers.split('/dashboard/*')[1]?.match(/Content-Security-Policy: (.+)/)?.[1]
-assert.match(policy ?? '', /connect-src 'none'/)
+assert.match(policy ?? '', /connect-src 'self'/)
 assert.match(policy, /frame-ancestors 'none'/)
 for (const file of await readdir('site/dist', { recursive: true })) {
   assert.doesNotMatch(file, /\.(?:map|sqlite|ts|tsx|pem|env)$/)
   if (/\.(?:js|html)$/.test(file)) {
     const asset = await readFile(join('site/dist', file), 'utf8')
-    assert.ok(!/X-Mosaic-Client|["'`/]\/operator["'`?]|SIGNAL_AUTH_TOKEN|MOSAIC_ADMIN|node:sqlite|\.sqlite\b/.test(asset), file)
+    assert.ok(!/X-Mosaic-Client|["'`/]\/operator["'`?]|SIGNAL_AUTH_TOKEN|MOSAIC_ADMIN|MOSAIC_SESSION_KEY|relay\.internal|device_code|node:sqlite|\.sqlite\b/.test(asset), file)
   }
 }
-const server = live ? null : await preview({
-  root: 'site', preview: { host: '127.0.0.1', port: 0, open: false, headers: { 'Content-Security-Policy': policy } },
-})
-const base = live ?? server.resolvedUrls.local[0]
+const server = live ? null : await hosted(policy)
+const base = live ?? server.url
 const url = new URL('/dashboard/', base).href
 const browser = await (process.env.MOSAIC_TEST_BROWSER === 'webkit' ? webkit.launch()
   : process.env.MOSAIC_TEST_BROWSER === 'firefox' ? firefox.launch() : chromium.launch({ channel: 'chrome' }))
@@ -33,6 +34,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: typeof na
 const click = (page, name) => button(page, name).click()
 const see = (page, text) => page.getByText(text, { exact: typeof text === 'string' }).first().waitFor()
 const dialog = page => page.getByRole('dialog')
+const session = page => page.getByRole('region', { name: 'Dashboard session' })
 const reason = page => dialog(page).getByLabel(/Reason for this change/)
 const nav = (page, name) => click(page.getByRole('navigation'), name)
 const editor = page => page.getByRole('region', { name: 'Rollout details' })
@@ -48,8 +50,9 @@ function observe(page, host, operator = false, expected = []) {
   })
   page.on('request', request => {
     const { pathname, origin, search } = new URL(request.url())
+    const auth = !operator && !live && /^\/auth\/(start|poll|sign-out)$/.test(pathname) && !search
     if (origin !== new URL(host).origin || pathname.startsWith('/cdn-cgi/') ||
-        (request.method() !== 'GET' && !(operator && request.method() === 'POST' && pathname === '/operator' && !search))) {
+        (request.method() !== 'GET' && !((auth || (operator && pathname === '/operator' && !search)) && request.method() === 'POST'))) {
       errors.push('Unexpected request to ' + origin + pathname)
     }
   })
@@ -70,17 +73,44 @@ async function layout(page) {
   assert.ok(!modal, 'Dialog overflow at ' + width)
 }
 
+async function login(page) {
+  if (live) throw new Error('Only the local relay fixture supports test sign-in')
+  await click(page, 'Continue with Edgecode')
+  const link = page.getByRole('link', { name: /Open Edgecode/ })
+  await link.waitFor()
+  assert.equal(await link.getAttribute('href'), 'https://auth.edgecode.dev/device?user_code=ABCD2345')
+  await see(page, 'Waiting for approval…')
+  await page.clock.fastForward(5100)
+}
+
+async function gate() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 780 } })
+  observe(page, base)
+  for (const link of [url, url + '#signal', url + 'index.html', url.slice(0, -1)]) {
+    await page.goto('about:blank')
+    const response = await page.goto(link)
+    assert.equal(response.status(), 200)
+    assert.equal(response.headers()['content-security-policy'], policy)
+    assert.match(response.headers()['cache-control'] ?? '', /private, no-store, no-transform/)
+    assert.equal(response.headers()['referrer-policy'], 'no-referrer')
+    await see(page, 'Sign in to Mosaic')
+    await layout(page)
+    assert.equal(await page.getByRole('navigation').count(), 0)
+    assert.equal(await page.locator('[src^="/dashboard/assets/"]').count(), 0)
+    assert.equal(await button(page, 'New rollout').count(), 0)
+  }
+  assert.equal(await (await page.request.get(new URL('/auth/session', base).href)).json(), null)
+  await page.close()
+  console.log('Verified login is required on the dashboard and shared links')
+}
+
 async function sandbox(width = 1280) {
   const context = await browser.newContext({ viewport: { width, height: 880 }, reducedMotion: 'reduce' })
   const page = await context.newPage()
   observe(page, base)
-  const response = await page.goto(url)
-  assert.equal(response.status(), 200)
-  assert.equal(response.headers()['content-security-policy'], policy)
-  if (live) {
-    assert.match(response.headers()['cache-control'] ?? '', /no-transform/)
-    assert.equal(response.headers()['referrer-policy'], 'no-referrer')
-  }
+  await page.clock.install()
+  await page.goto(url)
+  await login(page)
   await version(page, 7)
   assert.equal(await page.locator('script').count(), 1)
   assert.ok(await page.locator('.wordmark img').evaluate(async img => { await img.decode(); return img.naturalWidth > 0 }))
@@ -89,6 +119,18 @@ async function sandbox(width = 1280) {
   assert.equal(await page.locator('.matrix .squares .many').count(), 6)
   assert.equal(await page.locator('.plot button').count(), 7)
   assert.equal(await button(page, 'Review audience').count(), 0)
+  const account = button(page, /Sam.*Sandbox/)
+  await account.click()
+  await see(session(page), 'Signed in as Sam')
+  await see(session(page), 'sam@example.test')
+  await see(session(page), /Changes stay in this browser/)
+  assert.equal(await button(page, 'Sign out').count(), 1)
+  await layout(page)
+  await page.keyboard.press('Tab')
+  assert.ok(await session(page).evaluate(el => el.contains(document.activeElement)))
+  await page.keyboard.press('Escape')
+  await session(page).waitFor({ state: 'hidden' })
+  assert.ok(await account.evaluate(el => el === document.activeElement))
   await layout(page)
   return page
 }
@@ -105,8 +147,107 @@ async function confirm(page, label, note, next) {
   await version(page, next)
 }
 
+async function accounts() {
+  const page = await sandbox()
+  const other = await page.context().newPage()
+  observe(other, base)
+  await other.goto(url)
+  await version(other, 7)
+  await click(page, 'Pause')
+  await confirm(page, 'Pause', 'A change for Sam only', 8)
+  await click(other, '50%')
+  other.on('dialog', async dialog => {
+    errors.push('Session expiry prompted to keep a signed-out workspace')
+    await dialog.accept()
+  })
+  await click(page, /Sam.*Sandbox/)
+  await click(session(page), 'Sign out')
+  await see(page, 'Sign in to Mosaic')
+  await see(other, 'Sign in to Mosaic')
+  await other.close()
+  server.state.status = 'access_denied'
+  await login(page)
+  await see(page, /Sign-in declined/)
+  server.state.status = 'expired_token'
+  await login(page)
+  await see(page, /code expired/)
+  server.state.status = 'approved'
+  server.state.name = 'Kim'
+  await login(page)
+  await version(page, 7)
+  await click(page, /Kim.*Sandbox/)
+  await see(session(page), 'Signed in as Kim')
+  await click(session(page), 'Sign out')
+  await see(page, 'Sign in to Mosaic')
+  server.state.name = 'Sam'
+  await login(page)
+  await version(page, 8)
+  server.state.sessions.clear()
+  await click(page, 'Refresh workspace')
+  await see(page, 'Sign in to Mosaic')
+  await page.context().close()
+  console.log('Verified approval errors, sign-out across tabs, independent saved workspaces and revoked sessions')
+}
+
+async function connectionLoss() {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const other = await context.newPage()
+  try {
+    for (const tab of [page, other]) {
+      tab.setDefaultTimeout(8000)
+      tab.on('pageerror', err => errors.push(err.message))
+      await tab.clock.install()
+      await tab.goto(url)
+      await click(tab, 'Continue with Edgecode')
+      await see(tab, 'Waiting for approval…')
+    }
+    await page.clock.fastForward(5100)
+    await version(page, 7)
+    await version(other, 7)
+    await other.close()
+
+    await click(page, '50%')
+    await click(page, 'Review changes')
+    await reason(page).fill('Check the new startup policy')
+    server.state.unavailable = true
+    await page.clock.fastForward(60_100)
+    const retry = page.getByRole('dialog', { name: 'Check your connection' })
+    await retry.waitFor()
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Escape')
+    await page.clock.fastForward(100)
+    assert.ok(await retry.isVisible())
+    server.state.unavailable = false
+    await click(retry, 'Retry connection')
+    await retry.waitFor({ state: 'hidden' })
+    assert.equal(await reason(page).inputValue(), 'Check the new startup policy')
+    await click(dialog(page), 'Cancel')
+    assert.equal(await page.getByRole('slider').inputValue(), '50')
+    await click(page, 'Discard')
+
+    await click(page, /Sam.*Sandbox/)
+    server.state.unavailable = true
+    await click(session(page), 'Sign out')
+    await see(page, /Signed out of Mosaic on this browser/)
+    assert.equal((await context.cookies()).filter(item => item.name.startsWith('__Host-mosaic-')).length, 0)
+    await click(page, 'Return to sign-in')
+    await see(page, 'Sign in to Mosaic')
+    console.log('Verified shared approval, draft recovery and local sign-out during relay outages')
+  } finally {
+    server.state.unavailable = false
+    await context.close()
+  }
+}
+
 async function lifecycle() {
   const page = await sandbox()
+  await click(page, /Sam.*Sandbox/)
+  await click(session(page), 'Connect an app')
+  await see(dialog(page), /only changes synthetic assignments/)
+  await page.keyboard.press('Escape')
+  await click(page, /Sam.*Sandbox/)
+  await page.getByRole('heading', { name: 'Rollouts', exact: true }).click()
+  await session(page).waitFor({ state: 'hidden' })
   await click(page, /^v5, 64 accounts/)
   await see(page, 'After · v5')
   await nav(page, 'Functions')
@@ -198,7 +339,8 @@ async function lifecycle() {
   await confirm(page, 'Roll back to v7', 'Restore the draft', 13)
   await see(editor(page), 'draft')
   page.once('dialog', event => event.accept())
-  await click(page, 'Reset sandbox')
+  await click(page, /Sam.*Sandbox/)
+  await click(session(page), 'Reset sandbox')
   await version(page, 7)
   await page.reload()
   await version(page, 7)
@@ -318,6 +460,7 @@ async function performance() {
 async function homepage() {
   const page = await browser.newPage({ viewport: { width: 390, height: 840 }, reducedMotion: 'reduce' })
   observe(page, base)
+  await page.clock.install()
   await page.goto(new URL('?example=canary#demo', base).href)
   assert.equal(await page.getByRole('link', { name: 'Dashboard', exact: true }).getAttribute('href'), '/dashboard/')
   assert.equal(await page.getByRole('link', { name: /Signal performance/ }).getAttribute('href'), '/dashboard/#signal')
@@ -326,6 +469,7 @@ async function homepage() {
   const link = page.getByRole('link', { name: /Open in dashboard/ })
   await page.locator('a[href="/dashboard/#canary=10&tiles=t_17,t_18"]').waitFor()
   await link.click()
+  await login(page)
   await version(page, 7)
   await see(editor(page), '4 changed')
   assert.equal(page.url(), url)
@@ -378,14 +522,61 @@ async function temporarySession() {
   const page = await browser.newPage()
   observe(page, base)
   await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }))
+  await page.clock.install()
   await page.goto(url)
+  await login(page)
   await see(page, 'Temporary session')
+  await click(page, /Sam.*Sandbox/)
+  await see(session(page), /Reloading clears your changes/)
+  assert.equal(await button(page, 'Reset sandbox').count(), 0)
+  await page.keyboard.press('Escape')
   await click(page, 'Pause')
   await confirm(page, 'Pause', 'Pause for this tab', 8)
   await page.reload()
   await version(page, 7)
   await page.close()
   console.log('Verified storage fallback explicitly reports temporary changes')
+}
+
+async function localSample() {
+  const dir = await mkdtemp(join(tmpdir(), 'mosaic-local-'))
+  const log = openLog(join(dir, 'sample.sqlite'), sample, 'sample-v1', await seededEntries())
+  const page = await browser.newPage()
+  let server
+  try {
+    await assert.rejects(start(undefined, 0, {}), /MOSAIC_LOCAL_TOKEN/)
+    const token = crypto.randomUUID()
+    const local = { workspace: sample, store: log.store, port: 0 }
+    await assert.rejects(serveDashboard(local), /Configure an operator/)
+    const operator = { name: 'Local operator', role: 'operator', token }
+    await assert.rejects(serveDashboard({ ...local, operators: [{ ...operator, token: '' }] }), /random/)
+    server = await serveDashboard({ ...local, operators: [operator] })
+    const read = await fetch(server.url + '/operator', {
+      method: 'POST', headers: { 'X-Mosaic-Client': 'dashboard', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'read' }),
+    })
+    assert.equal(read.status, 401)
+    observe(page, server.url, true)
+    await page.goto(server.url + '/dashboard/')
+    await see(page, 'Open dashboard')
+    assert.equal(await button(page, 'New rollout').count(), 0)
+    await page.getByLabel('Operator or viewer token').fill('invalid')
+    await click(page, 'Sign in')
+    await see(page, 'Enter a valid operator or viewer token.')
+    await page.getByLabel('Operator or viewer token').fill(token)
+    await click(page, 'Sign in')
+    await click(page, /Local operator.*Operator/)
+    await see(session(page), /Changes stay in the local SQLite database/)
+    assert.equal(await button(page, 'Reset sandbox').count(), 0)
+    await click(session(page), 'Sign out')
+    await see(page, 'Open dashboard')
+    console.log('Verified the local SQLite sample requires an operator token')
+  } finally {
+    await page.close()
+    await server?.close()
+    log.close()
+    await rm(dir, { recursive: true, force: true })
+  }
 }
 
 async function configured() {
@@ -415,7 +606,10 @@ async function configured() {
       await click(page, 'Sign in')
     }
     await signIn(env.MOSAIC_ADMIN)
-    await see(page, 'Lena')
+    await click(page, /Lena.*Operator/)
+    await see(session(page), 'Signed in as Lena')
+    await see(session(page), /You can publish/)
+    await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 390, height: 844 })
     assert.ok(await page.evaluate(() => document.querySelector('.environment').getBoundingClientRect().right <
       document.querySelector('.bar .tools').getBoundingClientRect().left))
@@ -423,6 +617,12 @@ async function configured() {
     await click(page, 'Create rollout')
     await click(page, 'Hotfix')
     await page.getByLabel('Rollout name').fill('Recover a single account')
+    await see(editor(page), 'Enter an account ID to preview the hotfix.')
+    assert.ok(await button(page, 'Review rollout').isDisabled())
+    await click(page, /Lena.*Operator/)
+    page.once('dialog', event => event.dismiss())
+    await click(session(page), 'Sign out')
+    assert.equal(await page.getByLabel('Rollout name').inputValue(), 'Recover a single account')
     await page.getByLabel('Verified JWT subject').fill('user_290')
     await page.getByLabel('Search overrides').fill('tile_62')
     assert.equal(await editor(page).getByRole('checkbox').count(), 1)
@@ -465,13 +665,19 @@ async function configured() {
     }, { times: 1 })
     await click(page, 'Refresh workspace')
     await started.promise
-    await click(page, 'Sign out')
+    await click(page, /Lena.*Operator/)
+    await click(session(page), 'Sign out')
     const completed = page.waitForResponse('**/operator')
     delay.resolve()
     await (await completed).finished()
     await see(page, 'Open dashboard')
     await signIn(env.MOSAIC_VIEWER)
-    await see(page, /Alex · View only/)
+    await click(page, /Alex.*Viewer/)
+    await see(session(page), 'Signed in as Alex')
+    await see(session(page), /view-only access/)
+    await layout(page)
+    await page.keyboard.press('Escape')
+    await see(page, 'View only')
     assert.equal(await button(page, 'New rollout').count(), 0)
     assert.equal(await button(page, 'Review audience').count(), 0)
     assert.equal(await button(page, 'Pause').count(), 0)
@@ -520,13 +726,17 @@ async function configured() {
 }
 
 try {
-  await lifecycle()
-  await plansAndSignal()
-  await performance()
-  await homepage()
-  await mobile()
+  await gate()
   if (!live) {
+    await accounts()
+    await connectionLoss()
+    await lifecycle()
+    await plansAndSignal()
+    await performance()
+    await homepage()
+    await mobile()
     await temporarySession()
+    await localSample()
     await configured()
     await connectedSignal()
   }

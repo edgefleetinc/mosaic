@@ -21,9 +21,14 @@ export async function start(configFile: string | undefined, port: number, env = 
   const root = file ? dirname(file) : '.mosaic'
   const local = (name: string) => resolve(root, text(name, 'File path', 512))
   const options = async () => {
-    if (!file) return {
-      workspace: sample, database: local('sample.sqlite'), binding: 'sample-v1',
-      seed: await seededEntries(), signal: sampleSignal,
+    if (!file) {
+      const token = env.MOSAIC_LOCAL_TOKEN
+      check(token, 'Set MOSAIC_LOCAL_TOKEN to a random, URL-safe operator token of at least 32 characters for local sign-in.')
+      return {
+        workspace: sample, database: local('sample.sqlite'), binding: 'sample-v1',
+        seed: await seededEntries(), signal: sampleSignal,
+        operators: [{ name: 'Local operator', role: 'operator' as const, token }],
+      }
     }
     check(config && typeof config === 'object' && Array.isArray(config.operators), 'Invalid dashboard configuration.')
     const catalog = await read(local(config.catalog))
@@ -68,7 +73,11 @@ export async function start(configFile: string | undefined, port: number, env = 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { config: { type: 'string' }, port: { type: 'string', default: '4319' } } })
-  const server = await start(values.config, Number(values.port))
+  const server = await start(values.config, Number(values.port)).catch(error => {
+    if (!(error instanceof Problem)) throw error
+    console.error('Mosaic could not start. ' + error.message)
+    process.exit(1)
+  })
   console.log((values.config ? 'Mosaic dashboard' : 'Mosaic local sample') + '  ' + server.url + '/dashboard/')
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => void server.close())
 }

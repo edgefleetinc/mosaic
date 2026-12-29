@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite'
 import { mosaic } from '@edgecode/mosaic/vite'
 import catalog from '../examples/rollouts/catalog.json' with { type: 'json' }
 
@@ -10,15 +10,30 @@ const publicTiles = catalog.tiles.map(t => ({ ...t, file: folder + t.file }))
 const examples = ['restore.ts', 'restore.user.s1.ts', 'extensions.user.s1.ts', 'selection.mjs', 'policies.mjs', 'catalog.json']
   .map(file => folder + file)
 
+// Vite serves the public example locally. The deployed Worker handles sign-in.
+function dashboardLink(server: ViteDevServer | PreviewServer) {
+  server.middlewares.use((req, res, next) => {
+    const path = req.url?.split('?')[0]
+    if (path === '/dashboard' || path === '/dashboard/' || path === '/dashboard/index.html') {
+      res.writeHead(302, { Location: 'https://mosaic.edgecode.dev/dashboard/' }).end()
+    } else next()
+  })
+}
+
 export default defineConfig({
   // The homepage CSP allows same-origin files, including small fonts and SVGs.
   build: {
     assetsInlineLimit: 0,
     rolldownOptions: {
-      input: ['index.html', 'dashboard/index.html'].map(name => fileURLToPath(new URL(name, import.meta.url))),
+      input: ['index.html', 'dashboard/index.html', 'sign-in/index.html'].map(name => fileURLToPath(new URL(name, import.meta.url))),
+      output: {
+        entryFileNames: chunk => chunk.facadeModuleId?.endsWith('/dashboard/index.html')
+          ? 'dashboard/assets/[name]-[hash].js' : 'assets/[name]-[hash].js',
+      },
     },
   },
   plugins: [
+    { name: 'mosaic-dashboard-link', configureServer: dashboardLink, configurePreviewServer: dashboardLink },
     mosaic({ context: folder + 'context.ts', publicTiles }),
     {
       name: 'mosaic-social-card',

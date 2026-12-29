@@ -66,7 +66,9 @@ The [editor example](../examples/rollouts/README.md) registers `restoreTabs` and
 
 ### Dashboard and assignment registry
 
-The public [sandbox](https://mosaic.edgecode.dev/dashboard/) runs in the browser with a synthetic catalog and sample accounts. It stores changes locally and runs the compiled example functions to compare startup under current and proposed selections. A separate operator build connects to a self-hosted Node service. The service binds each SQLite database to one workspace, selector alias, release, catalog, JWT issuer settings and optional Signal project.
+The [hosted sandbox](https://mosaic.edgecode.dev/dashboard/) requires Edgecode sign-in. The Worker checks the session before serving the dashboard and its entry script. A device approval opens a session of up to 24 hours. The browser shows the signed-in profile and keeps a separate synthetic catalog history per account. It runs the compiled example functions to compare startup under current and proposed selections. The homepage examples remain public.
+
+A separate dashboard build uses operator or viewer tokens to access a self-hosted Node service. The loopback sample requires a local operator token. The configured service binds each SQLite database to one workspace, selector alias, release, catalog, JWT issuer settings and optional Signal project.
 
 The first start imports the eligible audience from the server. After that, an operator reviews membership changes and their assignment impact against the approved list in SQLite. Approval checks the proposed list digest and current workspace version. The registry replaces the list and appends its aggregate audit entry in one transaction. Removing a subject suspends all grants for that account. If it returns, matching live rules apply again.
 

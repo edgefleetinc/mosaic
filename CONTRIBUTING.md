@@ -2,6 +2,8 @@
 
 Mosaic is an experimental project for Vite and Metro. Open an issue with a concrete use case or a small pull request against the [specification](docs/spec.md). Describe the expected result for both the selected user and an unaffected user. Include a failure or rollback case. Use synthetic examples and follow the [security policy](SECURITY.md) for sensitive reports.
 
+If you use Mosaic commercially, please consider contributing improvements upstream. A regression test for a bug you hit, a fix for a bundler integration, or a clearer setup example helps other teams. Leave out proprietary code, customer data and credentials. Contributing is voluntary under the [MIT license](LICENSE).
+
 Use Node.js 24, npm and Chrome. CI runs the following checks without service credentials.
 
 ```sh
@@ -18,9 +20,11 @@ npm run build:electron && npm run test:electron
 
 Use `npm run dev` for the public site and `npm run demo:tanstack` for the private delivery fixture. Expo tests inspect exported Hermes bundles and exercise the web app. Follow the [Expo walkthrough](examples/expo/README.md) to verify native behavior. Electron tests launch a sandboxed desktop window on macOS CI. Keep all sample data synthetic. Check Markdown links, parse JSON examples and run `git diff --check` before submitting. Contributions are accepted under the [MIT license](LICENSE).
 
-Run `npm run dashboard` to work with the loopback SQLite sample. [Dashboard tests](test/dashboard.mjs) need both builds above. They run the public sandbox in disposable browser profiles and the self-hosted app with a temporary database and local JWT issuer. Set `MOSAIC_TEST_BROWSER` to `firefox` or `webkit` to try an installed Playwright browser instead of Chrome.
+For the [loopback SQLite sample](dashboard/README.md#connect-an-app), set `MOSAIC_LOCAL_TOKEN` in the environment, run `npm run dashboard` and sign in with that token. The dev and preview sites link to the hosted dashboard. [Dashboard tests](test/dashboard.mjs) need both builds above. They run the Worker with a synthetic Edgecode relay in disposable browser profiles and the self-hosted app with a temporary database and local JWT issuer. Set `MOSAIC_TEST_BROWSER` to `firefox` or `webkit` to try an installed Playwright browser instead of Chrome.
 
-Maintainers deploy only `site/dist` to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using the dedicated Cloudflare Worker in [site/wrangler.jsonc](site/wrangler.jsonc). From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Verify with `npm run test:site -- https://mosaic.edgecode.dev/` and `npm run test:dashboard -- https://mosaic.edgecode.dev/`. Never upload `dashboard/dist`, SQLite files, local configuration or the example server builds. Keep session switchers and operator routes private.
+Maintainers deploy [the Worker](site/worker.ts) and `site/dist` together to [mosaic.edgecode.dev](https://mosaic.edgecode.dev) using [site/wrangler.jsonc](site/wrangler.jsonc). Keep `run_worker_first` enabled to enforce sign-in. The `RELAY` service binding handles Edgecode device approval. Set `MOSAIC_SESSION_KEY` as a Worker secret using 32 random bytes encoded as unpadded base64url. Never include the key in a client build. Rotating it invalidates hosted sign-ins and pending approvals.
+
+From a clean, reviewed checkout with deployment credentials, run `npm run build && npx wrangler deploy --config site/wrangler.jsonc`. Verify with `npm run test:site -- https://mosaic.edgecode.dev/` and `npm run test:dashboard -- https://mosaic.edgecode.dev/`. The live dashboard check stops at sign-in. Never upload `dashboard/dist`, SQLite files, local configuration or the example server builds. Keep session switchers and operator routes private.
 
 Keep [the homepage headers](site/public/_headers) in the build. The `no-transform` directive prevents the CDN from injecting analytics into HTML. The playground has no telemetry endpoint and its content security policy disallows network connections from scripts.
 

@@ -1,0 +1,31 @@
+* { box-sizing: border-box }
+body {
+  font: 16px/1.5 'Hanken Grotesk Variable', system-ui, sans-serif;
+  color: #15203b; background: #f6f8fc; margin: 0; min-height: 100svh;
+  display: grid; place-items: center; padding: 24px 16px;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  width: min(428px, 100%); margin: auto; padding: clamp(22px, 6vw, 40px);
+  border-radius: 18px; background: white; border: 1px solid #dfe5f0;
+  box-shadow: 0 8px 36px #10245209;
+}
+a { text-decoration: none; color: inherit }
+.brand, .primary { display: flex; align-items: center; gap: 9px }
+.brand { width: fit-content; font-size: 25px; font-weight: 800; letter-spacing: -.055em }
+h1 { font-size: 32px; line-height: 1.12; letter-spacing: -.045em; margin: 30px 0 12px }
+p { margin: 0; color: #53607a }
+.primary {
+  width: 100%; justify-content: center; background: #244ffa; color: white; margin-top: 26px;
+  border: none; border-radius: 10px; font: inherit; font-weight: 650; padding: 13px 8px; cursor: pointer;
+}
+.primary:hover { background: #153ccc }
+.primary:disabled { opacity: .6; cursor: wait }
+.primary svg { width: 18px; height: 18px }
+small, .back { display: block; text-align: center; font-size: 14px }
+small { color: #53607a; margin-top: 12px }
+.code { margin-top: 21px; font: 600 26px/1.8 ui-monospace, monospace; text-align: center; letter-spacing: .08em; background: #eef3ff; border-radius: 9px }
+.back { color: #204ce4; width: fit-content; margin: 23px auto 0; font-weight: 650 }
+.back:hover { text-decoration: underline }
+[role=alert] { color: #a72a16; margin-top: 12px }
+:focus-visible { outline: 3px solid #619bff; outline-offset: 3px }

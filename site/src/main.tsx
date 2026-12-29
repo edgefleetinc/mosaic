@@ -12,7 +12,7 @@ const docs = repo + '/blob/main/docs/spec.md'
 const platforms = {
   Dashboard: {
     directory: 'dashboard', command: 'dashboard',
-    body: 'Review assignments and roll back changes with local SQLite history. Connect Signal to compare calls, failure rates and latency for each rollout.',
+    body: 'Review and roll back changes with SQLite. Before starting, set MOSAIC_LOCAL_TOKEN in your environment to a random URL-safe token of 32–256 characters. Use it to sign in locally.',
   },
   Expo: {
     directory: 'examples/expo', command: 'demo:expo',
@@ -96,7 +96,7 @@ function App() {
           <div className="eyebrow">Open source <span> / </span> Vite + Metro</div>
           <h1>Ship a change.<br/><em>Pick who runs it.</em></h1>
           <p>Ship a hotfix to one verified user. Pick the functions to change, preview a canary release or run an A/B test. Keep the same imports in your app.</p>
-          <div className="actions"><a className="primary" href="#demo">Try the examples <span>↓</span></a>
+          <div className="actions"><a className="primary" href="#demo">See it in action <span>↓</span></a>
             <a href={repo + '#run-locally'}>Get started <span>↗</span></a></div>
         </div>
         <Artwork />

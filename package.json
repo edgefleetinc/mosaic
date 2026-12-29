@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.mjs",
-    "build": "tsc --noEmit -p site && tsc -p dashboard && vite build site && node site/notices.mjs",
+    "build": "tsc --noEmit -p site && tsc -p site/tsconfig.worker.json && tsc -p dashboard && vite build site && node site/notices.mjs",
     "build:dashboard": "tsc -p dashboard && vite build dashboard && node site/notices.mjs dashboard",
     "dashboard": "npm run build:dashboard && node --experimental-strip-types dashboard/server/main.ts",
     "test:dashboard": "node --experimental-strip-types test/dashboard.mjs",
@@ -38,6 +38,7 @@
     "minimatch": "11.0.28"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource/instrument-serif": "^6.0.0",
     "@sentry/browser": "^10.78.2",

@@ -82,9 +82,10 @@ export type Result<Q extends Query> = Q extends { kind: 'account' } ? Account
   : Q extends { kind: 'performance' } ? PerformanceReport : Board
 export type Client = {
   mode: 'demo' | 'memory' | 'server'
+  profile?: { name: string, email: string }
   request<Q extends Query>(query: Q): Promise<Result<Q>>
   login?(token: string): void
-  logout?(): void
+  logout(): void
   subscribe?(listener: () => void): () => void
   resetSample?(expected: string): Promise<void>
   simulate?(account: Account): string

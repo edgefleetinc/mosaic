@@ -3,9 +3,9 @@ import { memoryStore, sample, sampleSignal, seededEntries } from './sample.ts'
 import { stale } from './model.ts'
 import type { Client, Store, RecordEntry, SampleRun } from './model.ts'
 
-function database(seed: RecordEntry[]): Promise<Store & { reset: (expected: string) => Promise<void> }> {
+function database(name: string, seed: RecordEntry[]): Promise<Store & { reset: (expected: string) => Promise<void> }> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('mosaic-editor-sample-v1', 1)
+    const open = indexedDB.open(name, 1)
     open.onupgradeneeded = () => {
       const db = open.result
       const log = db.createObjectStore('log', { keyPath: 'revision' })
@@ -53,20 +53,27 @@ function database(seed: RecordEntry[]): Promise<Store & { reset: (expected: stri
   })
 }
 
-export async function browserClient(run: (entries: RecordEntry[]) => Promise<SampleRun>): Promise<Client> {
+export async function browserClient(run: (entries: RecordEntry[]) => Promise<SampleRun>, session: {
+  workspace: string, profile: { name: string, email: string }, check: () => Promise<void>, logout: () => void
+}): Promise<Client> {
+  const name = 'mosaic-editor-sample-v2-' + session.workspace
   const seed = await seededEntries()
-  const persistent = await database(seed).catch(() => null)
+  const persistent = await database(name, seed).catch(() => null)
   const store = persistent ?? memoryStore(seed)
-  const channel = persistent && typeof BroadcastChannel === 'function' ? new BroadcastChannel('mosaic-editor-sample-v1') : null
+  const channel = persistent && typeof BroadcastChannel === 'function' ? new BroadcastChannel(name) : null
   const manager = createManager(sample, store, { actor: 'You', writable: true, signal: sampleSignal })
   return {
     mode: persistent ? 'demo' : 'memory',
+    profile: session.profile,
+    logout: session.logout,
     async runSample(expected) {
+      await session.check()
       const { version, entries } = await store.read()
       if (version !== expected) throw stale()
       return run(entries)
     },
     resetSample: persistent ? async expected => {
+      await session.check()
       await persistent.reset(expected)
       channel?.postMessage('updated')
     } : undefined,
@@ -75,6 +82,7 @@ export async function browserClient(run: (entries: RecordEntry[]) => Promise<Sam
       return () => channel?.removeEventListener('message', listener)
     },
     async request(query) {
+      if (query.kind === 'write' || query.kind === 'read') await session.check()
       const result = await manager.request(query)
       if (query.kind === 'write') channel?.postMessage('updated')
       return result

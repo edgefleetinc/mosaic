@@ -30,7 +30,7 @@ async function json(request: IncomingMessage) {
 }
 
 export async function serveDashboard(options: {
-  workspace: Workspace, store: Store, port: number, operators?: Operator[], identity?: Identity, origin?: string,
+  workspace: Workspace, store: Store, port: number, operators: Operator[], identity?: Identity, origin?: string,
   readAudience?: () => Promise<string[]>,
   signal?: SignalSource,
 }) {
@@ -38,13 +38,13 @@ export async function serveDashboard(options: {
   check(Number.isInteger(port) && port >= 0 && port <= 65535, 'Invalid dashboard port.')
   if (origin) check(new URL(origin).origin === origin && origin.startsWith('https://'), 'An HTTPS origin is required.')
   if (workspace.sample) check(!identity && !origin, 'The sandbox requires a local origin and cannot issue selections.')
-  else check(identity && operators?.some(o => o.role === 'operator'), 'Configure JWT verification and an operator.')
-  const people = operators ?? [{ name: 'Local operator', role: 'operator' as const, token: '' }]
-  check(new Set(people.map(o => o.token)).size === people.length && new Set(people.map(o => o.name)).size === people.length,
+  else check(identity, 'Configure JWT verification.')
+  check(operators?.some(o => o.role === 'operator'), 'Configure an operator.')
+  check(new Set(operators.map(o => o.token)).size === operators.length && new Set(operators.map(o => o.name)).size === operators.length,
     'Give every operator a distinct name and token.')
-  const managers = people.map(person => {
+  const managers = operators.map(person => {
     check(person.role === 'viewer' || person.role === 'operator', 'Invalid operator role.')
-    if (!workspace.sample) check(typeof person.token === 'string' && /^[a-zA-Z0-9_.~-]{32,256}$/.test(person.token),
+    check(typeof person.token === 'string' && /^[a-zA-Z0-9_.~-]{32,256}$/.test(person.token),
       'Set a random, URL-safe operator token of at least 32 characters.')
     const manager = createManager(workspace, store, {
       actor: text(person.name, 'Operator name'), writable: person.role === 'operator', signal, readAudience: options.readAudience,

@@ -3,25 +3,35 @@ import catalog from './catalog.json'
 import { CanaryEditor, type DashboardLink } from './CanaryEditor'
 import './panel.css'
 
-export function RolloutPanel({ sessions, initialMode, dashboardLink }: {
-  sessions: DemoSessions, initialMode?: Mode, dashboardLink?: DashboardLink
-}) {
-  const app = useRollout(sessions, initialMode)
+type App = ReturnType<typeof useRollout>
+
+export function RolloutPanel({ sessions }: { sessions: DemoSessions }) {
+  const app = useRollout(sessions)
+  return <div className="rollout">
+    <Strategies app={app} choose={app.choose} />
+    <Playground app={app} />
+  </div>
+}
+
+export function Strategies({ app, choose }: { app: App, choose: (mode: Mode) => void }) {
+  return <div className="switches" role="group" aria-label="Rollout strategy">
+    {(Object.keys(modes) as Mode[]).map(mode =>
+      <button key={mode} disabled={app.loading} aria-pressed={app.mode === mode}
+        onClick={() => choose(mode)}>{modes[mode]}</button>)}
+  </div>
+}
+
+export function Playground({ app, dashboardLink }: { app: App, dashboardLink?: DashboardLink }) {
   const hotfix = app.mode === 'hotfix'
   const canary = app.mode === 'canary'
-  return <div className="rollout">
-    <div className="switches" role="group" aria-label="Rollout strategy">
-      {(Object.keys(modes) as Mode[]).map(mode =>
-        <button key={mode} disabled={app.loading} aria-pressed={app.mode === mode}
-          onClick={() => app.choose(mode)}>{modes[mode]}</button>)}
-    </div>
+  return <>
     <p className="explanation">{app.description}</p>
 
     <div className="incident">
       <div className="capture">
         <div>
-          <small>{hotfix ? 'Signal · local capture' : canary ? 'Canary · ' + catalog.canaryKey : 'Experiment · ' + catalog.experimentKey}</small>
-          <strong>{hotfix ? app.event ? app.event.type + ' in restoreTabs()' : 'Opening workspaces…'
+          <small>{hotfix ? app.views[0].active ? 'Targeted hotfix' : 'Signal · local capture' : canary ? 'Canary · ' + catalog.canaryKey : 'Experiment · ' + catalog.experimentKey}</small>
+          <strong>{hotfix ? app.views[0].active ? 'Only Maya gets the fix' : app.event ? app.event.type + ' in restoreTabs()' : 'Opening workspaces…'
             : canary ? app.offline ? 'Session unavailable' : app.canary.summary : 'File reads per startup'}</strong>
         </div>
         {hotfix && app.event && <span className="eventId">Event {app.event.id.slice(0, 8)} · {app.event.count} captured</span>}
@@ -50,7 +60,7 @@ export function RolloutPanel({ sessions, initialMode, dashboardLink }: {
               ? <button className="apply" disabled={app.loading || app.offline}
                   onClick={() => app.apply(active ? 'off' : 'hotfix')}>{active ? 'Roll back' : 'Apply fix for Maya'}</button>
               : <input aria-label="Leo’s draft" autoComplete="off" maxLength={160} spellCheck={false}
-                  placeholder="Type a draft before applying the fix" value={app.draft}
+                  placeholder="Type a draft to see it stay in place" value={app.draft}
                   onChange={event => app.setDraft(event.target.value)} />)}
           </section>)}
       </div>
@@ -60,5 +70,5 @@ export function RolloutPanel({ sessions, initialMode, dashboardLink }: {
           : app.mode === 'ab' && <button disabled={app.loading} onClick={app.signInAgain}>Sign in again</button>}
       </div>
     </div>
-  </div>
+  </>
 }

@@ -158,6 +158,7 @@ export function Setup({ board, close }: { board: Board, close: () => void }) {
   return <Modal title="Connect an app" close={close}>
     {board.coverage.samples ? <>
       <p>This sandbox only changes synthetic assignments. Run the dashboard locally with Node.js 24 to try the SQLite registry.</p>
+      <p>Set <code>MOSAIC_LOCAL_TOKEN</code> in your environment to a random URL-safe token of 32–256 characters. Enter the same token at local sign-in.</p>
       <pre>{commands}</pre>
       <div><Copy value={commands} label="Copy commands" /></div>
       <p>For your own app, configure a release catalog, eligible subjects, JWT verification and operator tokens on your server.</p>

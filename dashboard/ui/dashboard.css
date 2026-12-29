@@ -67,6 +67,8 @@ p, strong, h2, h3, code, small, span { overflow-wrap: anywhere }
 .shell { width: min(1216px, 92%); margin: auto }
 .bar { background: #fff; border-bottom: 1px solid var(--line) }
 .bar .shell { height: 70px }
+.bar .tools { flex-shrink: 0; flex-wrap: nowrap }
+.brand-block { min-width: 0 }
 .brand-block, .project { gap: 16px }
 .wordmark { font-size: 24px; gap: 9px; font-weight: 800; letter-spacing: -.055em; color: #121d36; flex-shrink: 0 }
 .wordmark img { height: auto }
@@ -81,7 +83,28 @@ nav button {
 }
 nav button[aria-current], nav button:hover { color: var(--blue) }
 nav button[aria-current]::after { content: ''; height: 3px; position: absolute; inset: auto 0 -1px; background: var(--blue); border-radius: 4px 4px 0 0 }
-.setup { color: #384969; font-size: 14px; font-weight: 650 }
+.setup { color: #384969; margin-right: 8px }
+.session { position: relative }
+.session-trigger, .session-actions button { display: flex; align-items: center; gap: 9px; border-radius: 10px; text-align: left }
+.session-trigger { padding: 5px 7px; margin-right: -7px; line-height: 1.2 }
+.session-trigger:hover, .session-trigger[aria-expanded=true], .session-actions button:enabled:hover { background: #f1f5fd }
+.session-trigger strong { display: block; max-width: 115px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px }
+.session-trigger small { font-size: 12px; margin-top: 2px; font-weight: 550; white-space: nowrap }
+.session-trigger > svg { width: 15px; color: var(--muted) }
+.session-trigger[aria-expanded=true] > svg { transform: rotate(180deg) }
+.session-avatar {
+  display: grid; place-items: center; width: 34px; height: 34px; background: var(--wash); color: #2147cb;
+  font-size: 16px; font-weight: 700; text-transform: uppercase; border-radius: 50%;
+}
+.session-panel {
+  position: absolute; top: calc(100% + 7px); right: 0; z-index: 5; width: min(312px, 92vw);
+  max-height: calc(100dvh - 80px); overflow-y: auto; background: white; border-radius: 14px;
+  border: 1px solid var(--line); box-shadow: 0 10px 36px #1627451f, 0 2px 6px #16274509; padding: 17px 18px 8px;
+}
+.session-panel p { margin-top: 7px; font-size: 14px; line-height: 1.45 }
+.session-actions { border-top: 1px solid var(--line); padding-top: 7px; margin: 14px -10px 0 }
+.session-actions button { width: 100%; padding: 10px; font-size: 14px; font-weight: 640 }
+.session-actions button:enabled:hover { color: #2147cb }
 .heading { margin: 32px 0 22px }
 .heading .tools { gap: 10px; flex-shrink: 0 }
 .heading .tools .btn { height: 40px; padding-inline: 16px }
@@ -286,6 +309,7 @@ textarea { resize: vertical }
 .toast > svg { color: #31dbb7 }
 dialog { background: white; padding: 0; border: 0; border-radius: 18px; color: inherit; max-width: min(580px, 94%); width: 100%; max-height: 92dvh; box-shadow: 0 30px 80px #10213f30 }
 dialog::backdrop { background: #0b183874; backdrop-filter: blur(3px) }
+#reconnect::backdrop { background: #f6f8fc; backdrop-filter: none }
 .modal-head { padding: 17px 24px; border-bottom: 1px solid var(--line); background: white; position: sticky; top: 0; z-index: 1 }
 .modal-head h2 { font-size: 21px }
 .modal-body { padding: 22px 24px 24px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere }
@@ -362,6 +386,7 @@ details > :not(summary) { margin-top: 8px }
 
 @media (max-width: 1160px) {
   .shell { width: 94% }
+  .bar .setup { display: none }
   .overview { padding-inline: 25px; gap: 3%; grid-template-columns: 1fr 1.3fr 1.12fr }
   .legend { font-size: 12px }
   .legend span { gap: 4px }
@@ -400,7 +425,6 @@ details > :not(summary) { margin-top: 8px }
 }
 @media (max-width: 850px) {
   .bar .shell { height: auto; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding-top: 13px }
-  .brand-block { min-width: 0 }
   .project strong, .environment { max-width: 16vw }
   nav { grid-column: 1 / -1; grid-row: 2; height: 48px; gap: 24px }
   .heading { margin-top: 23px; flex-wrap: wrap; gap: 16px }
@@ -434,8 +458,10 @@ details > :not(summary) { margin-top: 8px }
   .project { font-size: 13px }
   .project > span:first-child { font-size: 17px }
   .environment { font-size: 11px; padding-inline: 5px; max-width: 21vw }
-  .setup { font-size: 12px; gap: 2px }
-  .bar .tools { gap: 4px }
+  .session-trigger { gap: 6px }
+  .session-trigger strong { max-width: 23vw; font-size: 14px }
+  .session-trigger small { font-size: 11px }
+  .session-avatar { width: 30px; height: 30px }
   nav { justify-content: space-between; gap: 7px }
   nav button { font-size: 14px; gap: 6px }
   nav svg { width: 15px; height: 15px }
@@ -498,13 +524,16 @@ details > :not(summary) { margin-top: 8px }
   .lookup { flex-wrap: wrap }
   .lookup .btn { height: 38px }
 }
+@media (max-width: 440px) {
+  .sample-project .environment { display: none }
+}
 @media (max-width: 405px) {
   nav svg { display: none }
 }
 @media (max-width: 375px) {
   .shell { width: calc(100% - 22px) }
   .bar .shell { gap: 0 6px }
-  .bar .project strong, .bar .project > span:first-child { display: none }
+  .bar .project:not(.sample-project) strong, .bar .project:not(.sample-project) > span:first-child { display: none }
   .bar .environment { max-width: 22vw }
   nav { justify-content: space-between; gap: 6px }
   .heading .tools { gap: 5px }

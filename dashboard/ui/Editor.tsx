@@ -192,8 +192,12 @@ export function Editor({ board, client, row, id, editing, setDraft, discard, rev
   const canChoose = !published
   const changed = !current || current.name !== name || JSON.stringify(current.plan) !== JSON.stringify(plan)
   const previewing = !archived && (changed || current?.status !== 'live')
-  const edit = useMemo<Edit>(() => ({ id, action: 'publish', draft: { name: name || 'Preview', plan } }), [id, name, plan])
-  const result = usePreview(client, board, previewing ? edit : undefined, 110)
+  const edit = useMemo<Edit>(() => ({ id, action: 'publish', draft: { name: name.trim() || 'Preview', plan } }), [id, name, plan])
+  // An unfinished form cannot have a meaningful audience. Keep it local.
+  const incomplete = rule.kind === 'user' && !rule.subject.trim() ? 'Enter an account ID to preview the hotfix.'
+    : rule.kind !== 'user' && !rule.key.trim() ? 'Enter an assignment key to preview the rollout.'
+    : !plan.allowed.length ? 'Select at least one function.' : undefined
+  const result = usePreview(client, board, previewing && !incomplete ? edit : undefined, 110)
   const ready = !previewing || !!result?.data
   const audience = previewing ? result?.data?.audience : row?.audience
   const writable = !disabled && !!name.trim() && ready
@@ -237,7 +241,7 @@ export function Editor({ board, client, row, id, editing, setDraft, discard, rev
           </button>
           <ControlWarning preview={result.data} />
         </div>
-      </div> : <p className={result?.error ? 'error' : 'muted'}>{result?.error ?? 'Calculating reach…'}</p> :
+      </div> : <p className={result?.error ? 'error' : 'muted'}>{incomplete ?? result?.error ?? 'Calculating reach…'}</p> :
         !archived && audience && <>
           <div className="matched"><b>{accounts(audience.matched)} {rule.kind === 'experiment' ? 'in B' : 'matched'}</b>
             {!!audience.overlap && <span>{count(audience.overlap)} also in other rollouts</span>}

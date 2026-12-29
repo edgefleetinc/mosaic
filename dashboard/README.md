@@ -4,10 +4,14 @@
 
 Choose one or more functions that shipped with your app. Preview which accounts will change, compare a specific session and publish or undo just that rule. **Reach counts assignments.** [Signal](#signal) measures sampled function calls, exceptions and latency for each publication. Track business outcomes separately.
 
+**Every dashboard requires sign-in.** On the [hosted dashboard](https://mosaic.edgecode.dev/dashboard/), choose **Continue with Edgecode**, then **Open Edgecode**. Check the code matches the one in Mosaic before you approve **Edgecode on the web**. Return to the Mosaic tab. Your name and **Sandbox** appear at the top right. Open that menu to see your email, where changes are saved, and **Sign out**. A hosted session lasts at most 24 hours. Sign-out closes the dashboard in your other tabs too.
+
+The hosted sandbox keeps a separate sample for each account in this browser. Signing out leaves saved changes on the device. **Reset sandbox** restores the sample. Browser storage is accessible to someone with access to your browser profile. Use fictional data only. For the local sample or a team dashboard, enter the relevant operator or viewer token. The menu shows your role. Reloading a token-based dashboard signs you out.
+
 | Workspace | Where changes live | Who it affects |
 | --- | --- | --- |
-| Public sandbox at `mosaic.edgecode.dev/dashboard/` | IndexedDB in this browser, or memory if storage is unavailable | 100 synthetic accounts. The site has no operator API and sends no Signal events. |
-| `npm run dashboard` | Local SQLite file in `.mosaic/sample.sqlite` | The same sample, independent of the browser sandbox. No app selections or credentials. Keep it on loopback. |
+| Edgecode sign-in at `mosaic.edgecode.dev/dashboard/` | IndexedDB in this browser, or memory if storage is unavailable | 100 synthetic accounts. The site has no operator API and sends no Signal events. |
+| `npm run dashboard` with `MOSAIC_LOCAL_TOKEN` | Local SQLite file in `.mosaic/sample.sqlite` | The same sample, independent of the browser sandbox. No app selections. Keep it on loopback. |
 | `npm run dashboard -- --config /absolute/path/dashboard.json` | Your SQLite database | Your configured release, eligible subjects and authenticated app. Starts with everyone on base. |
 
 ## Try a rollout
@@ -18,7 +22,7 @@ Choose one or more functions that shipped with your app. Preview which accounts 
 4. Open **Functions → restoreTabs()** to see how two rules grant the same fix to Maya. Pause the pilot. Then review pausing **Recover Maya’s workspace** and choose **Compare an account**. Maya would hit the original crash. Leo's tabs would still open. Cancel the second pause.
 5. Use **Reset sandbox** in the footer to restore the original sample and erase your changes in this browser. Use synthetic data only, including names, reasons and imported IDs.
 
-From the [canary editor](https://mosaic.edgecode.dev/?example=canary#demo), **Open in dashboard** starts an independent, unsaved rule with the same percentage, functions and assignment key. Existing live rules still contribute. The link carries only the sample percentage and public tile IDs. **New rollout → Import** accepts the same [JSON plan](../examples/rollouts/canary.json) as the CLI. **Export plan** includes the selected rule and tile IDs. Protect hotfix exports because they include the subject.
+From the [canary example](https://mosaic.edgecode.dev/?example=canary#demo), choose **Try it yourself** to edit the rollout. **Open in dashboard** starts an independent, unsaved rule after sign-in with the same percentage, functions and assignment key. Existing live rules still contribute. The link carries only the sample percentage and public tile IDs. **New rollout → Import** accepts the same [JSON plan](../examples/rollouts/canary.json) as the CLI. **Export plan** includes the selected rule and tile IDs. Protect hotfix exports because they include the subject.
 
 ## How assignments work
 
@@ -39,7 +43,9 @@ Assign distinct keys to independent experiments. After first publication the str
 
 Use Node.js 24 and run `npm ci` in the repository root. The dashboard is an experimental, single-workspace service for **prebundled** Vite, Expo/Metro and Electron variants. It controls grants for already compiled code. It neither builds code nor accepts source uploads. The [private TanStack Start example](../examples/tanstack/README.md) uses its own server resolver and per-request authorization.
 
-Start with `npm run dashboard` and open [the local sample](http://127.0.0.1:4319/dashboard/). To use your own data, stop the sample and prepare a protected directory **outside the checkout and public asset paths**. Store the following as `dashboard.json`. File paths are relative to that file.
+For the local sample, generate a random URL-safe token in your password manager (32–256 characters, e.g. 32 bytes encoded as unpadded base64url). Pass it through the `MOSAIC_LOCAL_TOKEN` environment variable to `npm run dashboard`. Open [the local sample](http://127.0.0.1:4319/dashboard/) and enter the same token. Keep it out of shell history and source files.
+
+To use your own data, stop the sample and prepare a protected directory **outside the checkout and public asset paths**. Store the following as `dashboard.json`. File paths are relative to that file. The configured server uses the named tokens below, independent of `MOSAIC_LOCAL_TOKEN`.
 
 ```json
 {
@@ -112,7 +118,7 @@ For a runnable integration test, run `npm run build && npm run build:dashboard &
 
 Open [Signal performance](https://mosaic.edgecode.dev/dashboard/#signal) or choose **View performance** on a published rollout. Select a rollout, revision, function and time window. The list summarizes the first selected function on each rollout’s latest publication. The detail view can show any function from an earlier publication, including after a pause or rollback.
 
-**Try it without credentials.** The public sandbox starts with illustrative data. Choose **Run 100 startups** to execute the compiled code for all 100 sample accounts. Five saved tab lists are damaged. With the original assignments, the canary restores 10 workspaces with no exceptions. Four of the 90 base calls fail and skip extension loading. Publish a larger canary, run it again and check which calls changed. Timings depend on your browser. Local results stay on that screen and the sample sends nothing to Signal.
+**Try it without a Signal project.** The hosted sandbox starts with illustrative data. Choose **Run 100 startups** to execute the compiled code for all 100 sample accounts. Five saved tab lists are damaged. With the original assignments, the canary restores 10 workspaces with no exceptions. Four of the 90 base calls fail and skip extension loading. Publish a larger canary, run it again and check which calls changed. Timings depend on your browser. Local results stay on that screen and the sample sends nothing to Signal.
 
 ### Connect your release
 

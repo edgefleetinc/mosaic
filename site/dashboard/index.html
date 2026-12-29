@@ -4,13 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="description" content="Manage hotfixes, canaries and A/B tests. Run 100 sample startups and compare failure rates and latency by rollout in the Signal view." />
+    <meta name="robots" content="noindex" />
     <link rel="canonical" href="https://mosaic.edgecode.dev/dashboard/" />
     <link rel="icon" href="../../assets/mosaic.svg" />
     <title>Rollouts · Mosaic Sandbox</title>
   </head>
   <body>
     <div id="root"></div>
+    <dialog id="reconnect" closedby="none" aria-labelledby="connection-title">
+      <div class="modal-body">
+        <h2 id="connection-title">Check your connection</h2>
+        <p>We couldn’t verify your sign-in. Your edits are still in this tab. Reconnect to continue.</p>
+        <button class="btn primary" id="retry">Retry connection</button>
+        <button class="btn" id="leave">Sign out and discard edits</button>
+      </div>
+    </dialog>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

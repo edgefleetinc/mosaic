@@ -218,3 +218,7 @@ Pass `onFailure: signalReporter(Sentry)` to `withMosaic` and `hydrateMosaic`, or
 Treat every tile as reviewed application code. Use pure synchronous functions and React function components. Avoid overloads, classes, default replacements, re-export barrels, side effects, self-imports and mutable module state. Internal calls in the defining file retain local bindings. Private tiles support static relative TypeScript helpers, React, its JSX runtime and `mosaic:original`. Use separate helper files for public code. Unsupported dependencies, dynamic imports and direct tile imports fail the build.
 
 The server includes all configured private factories. Changing grants requires no rebuild. New code requires another build. The same-origin delivery path trusts the host and TLS. Digest-addressed filenames identify the emitted bytes. Independent signature verification, persistent assignment storage, audit history, source map upload and production rollback tooling remain future work.
+
+## License
+
+[MIT](LICENSE). Commercial use is welcome. If your team improves Mosaic, please consider [contributing the change upstream](https://github.com/edgefleetinc/mosaic/blob/main/CONTRIBUTING.md). Contributions are voluntary.

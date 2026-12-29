@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity, ArrowUpRight, Box, Check, CircleAlert, Clock3, CodeXml, Database, LayoutGrid,
-  LogOut, Monitor, Plus, RefreshCw, UserRoundSearch, Users, X,
+  Monitor, Plus, RefreshCw, UserRoundSearch, Users, X,
 } from 'lucide-react'
 import { Problem } from '../model.ts'
 import type { Board, Client, Draft, Edit, Occurrence, Status } from '../model.ts'
@@ -11,6 +11,7 @@ import { Inspect } from './Account'
 import { Functions, Overview } from './Overview'
 import { Performance } from './Performance'
 import { AudienceDialog, ReviewDialog } from './Review'
+import { Session } from './Session'
 import { actions, message, version } from './shared'
 import logo from '../../assets/mosaic.svg'
 import '@fontsource-variable/hanken-grotesk'
@@ -24,7 +25,7 @@ const pages = { Rollouts: LayoutGrid, Functions: CodeXml, Activity: Clock3, Sign
 
 export function App({ client, initial, showSignal = false }: { client: Client, initial?: Draft, showSignal?: boolean }) {
   const [board, setBoard] = useState<Board>()
-  const [login, setLogin] = useState(false)
+  const [login, setLogin] = useState(!!client.login)
   const [error, setError] = useState('')
   const [waiting, setWaiting] = useState(false)
   const [stale, setStale] = useState(false)
@@ -85,10 +86,10 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
 
   function signOut() {
     session.current++
-    client.logout?.()
+    client.logout()
     setWaiting(false)
     setBoard(undefined)
-    setLogin(true)
+    setLogin(!!client.login)
     setSelected(undefined)
     setModal(undefined)
     setScope(undefined)
@@ -103,7 +104,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
   }
 
   useEffect(() => {
-    void reload()
+    if (!client.login) void reload()
     return client.subscribe?.(() => setStale(true))
   }, [client])
   useEffect(() => {
@@ -164,6 +165,10 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
     showDetails()
   }
   const reloadSafely = () => { if (confirmExit()) void reload() }
+  const setup = () => setModal({ kind: 'setup' })
+  const reset = client.resetSample ? () => {
+    if (window.confirm('Reset this browser’s sandbox? All your sample changes and drafts will be discarded.')) void reload(true)
+  } : undefined
   const inspect = (subject = '', edit?: Edit) => setModal({ kind: 'account', subject, edit })
   const close = () => setModal(undefined)
   const review = (edit: Edit) => setModal({ kind: 'review', edit })
@@ -210,7 +215,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
           <a className="wordmark" href={client.mode === 'server' ? '/dashboard/' : '/'}>
             <img src={logo} width="30" alt="" />Mosaic
           </a>
-          <div className="project"><span>/</span><strong title={catalog.project}>{catalog.project}</strong>
+          <div className={coverage.samples ? 'project sample-project' : 'project'}><span>/</span><strong title={catalog.project}>{catalog.project}</strong>
             <span className="environment" title={catalog.environment}>{catalog.environment}</span>
           </div>
         </div>
@@ -223,12 +228,11 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
           })}
         </nav>
         <div className="tools">
-          <button className="link setup" disabled={waiting} onClick={() => setModal({ kind: 'setup' })}>
+          <button className="link setup" disabled={waiting} onClick={setup}>
             {coverage.samples ? 'Connect an app' : 'Integration'} <ArrowUpRight />
           </button>
-          {client.logout && !coverage.samples && <button className="icon" aria-label="Sign out" title="Sign out" onClick={() => {
-            if (confirmExit()) signOut()
-          }}><LogOut /></button>}
+          <Session board={board} client={client} waiting={waiting} setup={setup} reset={reset}
+            signOut={() => { if (confirmExit()) signOut() }} />
         </div>
       </div>
     </header>
@@ -240,7 +244,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
             <span><Box />{catalog.release}</span>
             <span>{version(board.history[0])}</span>
             <span>{client.mode === 'server' ? <Database /> : <Monitor />}
-              {client.mode === 'server' ? board.actor + (board.writable ? '' : ' · View only') :
+              {client.mode === 'server' ? coverage.samples ? 'Saved in local SQLite' : board.writable ? 'Shared workspace' : 'View only' :
                 client.mode === 'demo' ? 'Saved in this browser' : 'Temporary session'}</span>
             {board.canUpdateAudience && <button className="link" onClick={() => {
               if (!confirmExit()) return
@@ -280,9 +284,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
         <footer>
           <span>{coverage.samples ? '100 synthetic accounts. Changes stay in the sandbox.' :
             'Each square represents about 1% of the eligible audience.'}
-            {client.resetSample && <> <button className="link" disabled={waiting} onClick={() => {
-              if (window.confirm('Reset this browser’s sandbox? All your sample changes and drafts will be discarded.')) void reload(true)
-            }}>Reset sandbox</button></>}
+            {reset && <> <button className="link" disabled={waiting} onClick={reset}>Reset sandbox</button></>}
           </span>
           <span>Reach counts assigned accounts, independent of actual usage.</span>
         </footer>

@@ -18,12 +18,16 @@ const server = live ? null : await preview({
   },
 })
 const url = live ?? server.resolvedUrls.local[0]
+if (server) {
+  const dashboard = await fetch(new URL('/dashboard/', url), { redirect: 'manual' })
+  assert.equal(dashboard.headers.get('location'), 'https://mosaic.edgecode.dev/dashboard/')
+}
 
 async function checkSharedLinks(page) {
   for (const [link, expected] of [
     ['?example=canary#demo', '0 of 100 sample accounts'], ['?example=ab#demo', 'B · last file'],
-    ['?example=other#demo', 'Startup failed'], ['#demo', 'Startup failed'],
-    ['#source', 'From JWT to function'], ['#run', 'Run it locally'],
+    ['?example=other#demo', 'Only Maya gets the fix'], ['#demo', 'Only Maya gets the fix'],
+    ['#source', 'How Maya gets the fix'], ['#run', 'Run it locally'],
   ]) {
     // Force a new document even when only the fragment changes.
     await page.goto('about:blank')
@@ -59,7 +63,80 @@ async function checkSharedLinks(page) {
 }
 
 const browser = await chromium.launch({ channel: 'chrome' })
+async function playback(width) {
+  const page = await browser.newPage({ viewport: { width, height: 880 }, reducedMotion: 'no-preference' })
+  page.setDefaultTimeout(7000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => {
+    if (request.method() !== 'GET' || new URL(request.url()).origin !== new URL(url).origin) errors.push(request.url())
+  })
+  await page.clock.install()
+  await page.goto(new URL('#demo', url).href)
+  const demo = page.locator('#demo')
+  const playing = demo.locator('[data-playing=true]')
+  const click = name => demo.getByRole('button', { name, exact: true }).click()
+  const title = () => demo.locator('.capture strong').innerText()
+  const advance = async () => {
+    const previous = await title()
+    await page.clock.fastForward(4300)
+    await page.waitForFunction(before => document.querySelector('.capture strong')?.innerText !== before, previous)
+    await playing.waitFor()
+  }
+  await playing.waitFor()
+  assert.doesNotMatch(await page.locator('body').innerText(), /Live examples|From JWT to function/)
+  await click('Pause')
+  const first = await title()
+  await page.clock.fastForward(20_000)
+  assert.equal(await title(), first)
+  await click('Resume')
+  await playing.waitFor()
+  const heights = []
+  for (const [step, left, right] of [
+    ['1 account · Hotfix', '1 file read', '3 file reads'],
+    ['0 of 100 sample accounts', '3 file reads', '3 file reads'],
+    ['2 of 100 sample accounts', '1 file read', '3 file reads'],
+    ['10 of 100 sample accounts', '1 file read', '1 file read'],
+    ['50 / 50 · Login 1', 'Group B', 'Group A'],
+    ['50 / 50 · Login 2', 'Group B', 'Group A'],
+  ]) {
+    await demo.getByText(step, { exact: true }).waitFor()
+    assert.doesNotMatch(await demo.innerText(), /Startup failed|SyntaxError|crash|roll back/i)
+    for (const [name, result] of [['Maya', left], ['Leo', right]]) {
+      await demo.getByRole('region', { name: name + '’s session' }).getByText(result, { exact: true }).waitFor()
+    }
+    heights.push((await demo.boundingBox()).height)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    await advance()
+  }
+  assert.equal(await title(), first)
+  assert.ok(Math.max(...heights) - Math.min(...heights) < 1, 'automatic playback changed panel height at ' + width)
+  await page.locator('#run').evaluate(el => el.scrollIntoView({ behavior: 'instant' }))
+  await demo.locator('[data-playing=false]').waitFor()
+  // Both the five-minute selection and the underlying 15-minute sample JWT expire.
+  await page.clock.fastForward(16 * 60_000)
+  assert.equal(await title(), first)
+  await demo.evaluate(el => el.scrollIntoView({ behavior: 'instant' }))
+  await playing.waitFor()
+  await demo.getByText('1 account · Hotfix', { exact: true }).waitFor()
+  assert.doesNotMatch(await demo.innerText(), /Startup failed|SyntaxError|crash|roll back|Retry sessions/i)
+  await advance()
+  await demo.getByText('0 of 100 sample accounts', { exact: true }).waitFor()
+  await click('Canary')
+  await click('Try it yourself')
+  await click('10%')
+  await page.clock.fastForward(20_000)
+  assert.equal(await page.getByRole('slider').inputValue(), '10')
+  await click('Play examples')
+  await playing.waitFor()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await demo.getByRole('button', { name: 'Play examples' }).waitFor()
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('Verified automatic playback, pause, manual editing and reduced motion at', width)
+}
 try {
+  for (const width of [1280, 768, 390, 320]) await playback(width)
   for (const width of [1280, 390, 320, 768, 900]) {
     const page = await browser.newPage({
       viewport: { width, height: 960 }, reducedMotion: 'reduce',
@@ -90,7 +167,9 @@ try {
       'https://github.com/edgefleetinc/mosaic')
     assert.equal(await page.getByRole('link', { name: 'Dashboard', exact: true }).getAttribute('href'), '/dashboard/')
     const click = name => page.getByRole('button', { name, exact: true }).click()
-    await exerciseRollouts(page)
+    await page.getByText('Only Maya gets the fix').waitFor()
+    await click('Roll back')
+    await exerciseRollouts(page, { startWithFix: true })
     await click('Canary')
     await click('10%')
     await page.getByRole('checkbox', { name: /loadExtensions/ }).check()
@@ -105,7 +184,7 @@ try {
     assert.equal(await page.locator('.population span').count(), 100)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
     for (const [name, file] of Object.entries({
-      'Base function': 'restore.ts', 'Rollout rules': 'policies.mjs', 'Verify the JWT': 'selection.mjs',
+      'Base function': 'restore.ts', 'Rollout rules': 'policies.mjs', 'Check sign-in': 'selection.mjs',
       'Extensions': 'extensions.user.s1.ts', 'Tile catalog': 'catalog.json', 'Hotfix': 'restore.user.s1.ts',
     })) {
       await click(name)

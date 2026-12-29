@@ -10,7 +10,7 @@ Change one function for a single signed-in user, a canary group or one side of a
 
 ## Run locally
 
-Use Node.js 24 and npm. No account or service credentials are needed.
+Use Node.js 24 and npm. The animated examples run entirely in your browser without an account. Only the dashboard requires sign-in.
 
 ```sh
 git clone https://github.com/edgefleetinc/mosaic.git
@@ -21,7 +21,7 @@ npm run dev
 
 | Try it | From the repository root |
 | --- | --- |
-| [Manage assignments with the SQLite dashboard](dashboard/README.md) | `npm run dashboard` |
+| [Manage assignments with the SQLite dashboard](dashboard/README.md#connect-an-app) | Set `MOSAIC_LOCAL_TOKEN` in your environment, then run `npm run dashboard` |
 | [Preview two changes for 10% of accounts](examples/rollouts/README.md#preview-a-plan) | `npm run preview:rollout -- examples/rollouts/canary.json` |
 | [Expo Go on an iOS simulator or Android emulator](examples/expo/README.md) | `npm run demo:expo` |
 | [Expo web export and local API](examples/expo/README.md) | `npm run demo:expo:web` |
@@ -30,11 +30,11 @@ npm run dev
 
 ## Recover one workspace
 
-Maya's editor crashes on startup. An interrupted write left half a filename in her saved tab list. Leo has a healthy workspace with an unsaved draft. Both use the same build.
+Watch the [targeted hotfix](https://mosaic.edgecode.dev/#demo). Maya opens her last file without reading a damaged tab list. Leo still opens all three tabs. Both use the same build. The example continues automatically through a canary and an A/B test.
 
-1. In **Targeted hotfix**, type a draft in Leo's session. Maya's call to [`restoreTabs`](examples/rollouts/restore.ts) produces a local Signal event.
-2. Choose **Apply fix for Maya**. The server verifies the access token, matches its `sub` to the hotfix rule and grants just `t_17`. Maya opens the last file. The damaged list remains available for recovery. Leo's session keeps its three tabs and draft.
-3. Choose **Roll back**. The same token now resolves to base. Maya reproduces the failure with a new event ID. Leo's draft survives.
+1. Choose **Try it yourself** and **Targeted hotfix**. Reduced motion opens the manual controls directly. Type a draft in Leo’s session.
+2. To reproduce the original issue, choose **Roll back**. Maya’s call to [`restoreTabs`](examples/rollouts/restore.ts) produces a local Signal event.
+3. Choose **Apply fix for Maya**. The server verifies the access token, matches its `sub` to the hotfix rule and grants just `t_17`. Maya opens the last file. The damaged list remains available for recovery. Leo keeps his three tabs and draft.
 
 This is the entire [override](examples/rollouts/restore.user.s1.ts). The filename uses a project-local alias. The actual user ID stays in the server rule.
 
@@ -59,7 +59,7 @@ In **A/B test**, compare the file reads for restoring every tab versus only the 
 
 ## Manage overlapping rollouts
 
-Open the [dashboard](https://mosaic.edgecode.dev/dashboard/). In **Last file on startup**, try 50% and enable `loadExtensions()`. The pilot reaches 53 of 100 sample accounts. Combined reach rises from 61 to 78. The dashboard also flags 21 accounts in the A/B control group that would receive the tested code. Inspect one account, review the changes and restore a prior revision without disturbing the other rollouts.
+Sign in with Edgecode to open the [dashboard](https://mosaic.edgecode.dev/dashboard/). The sandbox keeps your sample changes in this browser. In **Last file on startup**, try 50% and enable `loadExtensions()`. The pilot reaches 53 of 100 sample accounts. Combined reach rises from 61 to 78. The dashboard also flags 21 accounts in the A/B control group that would receive the tested code. Inspect one account, review the changes and restore a prior revision without disturbing the other rollouts.
 
 ## Measure a rollout with Signal
 
@@ -91,5 +91,7 @@ Activating or revoking **already built** code takes effect on the next selection
 ## License
 
 [MIT](LICENSE). You can use, modify, self-host and redistribute Mosaic commercially. The license does not grant trademark rights or imply endorsement.
+
+If your team uses Mosaic commercially, please [contribute a fix, test or improvement upstream](CONTRIBUTING.md). Contributions are voluntary. You can keep your application code and private overrides to yourself.
 
 <img src="assets/edgefleet.png" width="28" alt=""> An [EdgeFleet](https://github.com/edgefleetinc) project · [Edgecode](https://edgecode.dev)

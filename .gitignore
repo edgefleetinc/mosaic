@@ -5,6 +5,8 @@ coverage/
 *.tsbuildinfo
 .env
 .env.*
+.dev.vars
+.dev.vars.*
 !.env.example
 .npmrc
 .DS_Store

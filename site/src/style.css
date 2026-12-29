@@ -42,7 +42,6 @@ p { color: #53607a; line-height: 1.5 }
 #demo { scroll-margin: 28px }
 .demoBar { justify-content: space-between; gap: 16px; margin: 0 0 18px }
 h2 { gap: 12px; margin: 0; font-size: 26px; letter-spacing: -.045em }
-i { width: 9px; height: 9px; border-radius: 50%; background: #08b592; box-shadow: 0 0 0 4px #d3f6ee; margin-left: 4px }
 button { background: none; border: none; color: #53607a; font-size: 15px; padding: 8px 13px; font-weight: 620; border-radius: 8px }
 button:hover { color: var(--blue) }
 .sourceTabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 17px 0 }
@@ -60,8 +59,8 @@ code strong { color: #86caff; font-weight: inherit }
 code u { color: #64ebd4; text-decoration: none }
 mark { background: none; color: #e9d38d }
 #demo > p { font-size: 15px; margin: 16px 0 }
-.demoBar a, #demo > p a, #run > div:first-child a, .planActions a { font-weight: 650; color: var(--blue) }
-.demoBar a:hover, #demo > p a:hover, #run a:hover, .planActions a:hover { text-decoration: underline }
+#demo > p a, #run > div:first-child a, .planActions a { font-weight: 650; color: var(--blue) }
+#demo > p a:hover, #run a:hover, .planActions a:hover { text-decoration: underline }
 .planActions a { font-size: 14px }
 #run, #source { display: grid; grid-template-columns: 41% 53%; gap: 6%; align-items: start; border-top: 1px solid var(--rule); margin-top: 52px; padding-top: 52px; scroll-margin: 26px }
 #run h2, #source h2 { margin: 12px 0; line-height: 1.1; font-size: clamp(29px, 3.1vw, 42px) }
@@ -93,7 +92,6 @@ footer a:first-child { margin-right: auto }
   .primary { padding: 13px 17px }
   .art { width: 87%; max-width: 335px; margin: auto }
   .demoBar { align-items: flex-start; flex-direction: column; gap: 6px }
-  .demoBar a { font-size: 14px }
   .sourceTabs button { padding: 9px 11px; font-size: 14px }
   .label { height: 48px; font-size: 12px }
   pre { font-size: clamp(11.5px, 3.3vw, 14px); margin: 16px 0 22px; white-space: pre-wrap; overflow-wrap: anywhere }
@@ -113,4 +111,65 @@ footer a:first-child { margin-right: auto }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
   .floating { animation: none }
+}
+
+/* Playback uses the same two sessions as the interactive rollout editor. */
+.demoControls, .demoControls button, .demoLinks, .walkthrough .path, .outcome, .steps {
+  display: flex; align-items: center;
+}
+.demoControls button { gap: 7px; font-size: 15px; min-height: 40px }
+.demoControls svg { width: 16px; height: 16px; stroke-width: 2 }
+.demoControls .try { color: var(--blue); background: #edf2ff }
+.demoControls .try:hover { background: #e1e9ff }
+.demoLinks { flex-wrap: wrap; gap: 12px 24px }
+.demoLinks a:last-child { margin-left: auto }
+.walkthrough .capture { position: relative; overflow: hidden; padding-block: 21px }
+.walkthrough .capture strong { font-weight: 640; font-size: 21px; letter-spacing: -.02em }
+.elapsed { position: absolute; inset: auto 0 0; height: 3px; background: #66ecd6; transform-origin: left; animation: elapsed 4.2s linear both }
+@keyframes elapsed { from { transform: scaleX(0) } }
+.walkthrough .route { font-size: 14px; font-weight: 650; letter-spacing: 0; margin-left: auto; border-radius: 6px; padding: 4px 10px; color: #465575; background: #eff3fa }
+.walkthrough .route.selected { background: #e4ecff; color: #2147cb }
+.walkthrough .path { gap: 14px; margin: 20px 0; color: #465575; font-weight: 630; font-size: 15px }
+.path code { color: #233459; font: 500 15px ui-monospace, monospace }
+.path .line { position: relative; height: 2px; flex: 1; background: #dce4f5 }
+.path .line::after { content: ''; position: absolute; top: -2px; right: 0; width: 6px; height: 6px; border: solid #9faed0; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg) }
+.path .line:has(span), .path .line:has(span)::after { border-color: var(--blue); background-color: #b7caff }
+.path .line span { position: absolute; width: 8px; height: 8px; top: -3px; border-radius: 50%; background: var(--blue); animation: route 1.65s ease-in-out infinite }
+@keyframes route { 0% { left: 0; opacity: 0 } 20%, 78% { opacity: 1 } 100% { left: calc(100% - 8px); opacity: 0 } }
+.walkthrough[data-playing=false] :is(.elapsed, .line span) { animation-play-state: paused }
+.outcome { gap: 10px; justify-content: space-between; min-height: 34px; flex-wrap: wrap; color: #53607a; font-size: 15px }
+.walkthrough .rolloutNote { font-size: 16px; min-height: 65px; color: #364661; background: #f6f9ff }
+.steps { gap: 5px; flex-shrink: 0 }
+.steps span { width: 7px; height: 7px; border-radius: 6px; background: #c9d5ec }
+.steps .current { width: 18px; background: var(--blue) }
+.walkthrough .capture strong, .walkthrough .rolloutNote > span:first-child, .outcome { animation: reveal .35s ease-out both }
+@keyframes reveal { from { opacity: .4; transform: translateY(5px) } }
+@media (min-width: 761px) and (max-width: 1020px) {
+  .walkthrough .rolloutNote { min-height: 88px }
+  .outcome { flex-direction: column; align-items: flex-start; justify-content: center; min-height: 60px }
+}
+@media (max-width: 760px) {
+  .demoBar { align-items: stretch; gap: 8px; margin-bottom: 12px }
+  .demoControls { justify-content: space-between }
+  .demoControls button { font-size: 14px; padding: 7px 10px }
+  .demoControls button:first-child { padding-left: 3px }
+  .demoLinks { gap: 10px 18px }
+  .demoLinks a:last-child { margin-left: 0 }
+  .walkthrough .capture { align-content: center; min-height: 102px; padding-block: 15px; gap: 6px }
+  .walkthrough .capture strong { font-size: 18px; width: 100% }
+  .walkthrough .capture small { font-size: 12px }
+  .walkthrough .path { margin: 13px 0; gap: 10px }
+  .walkthrough .path, .path code, .walkthrough .files code, .outcome { font-size: 13px }
+  .walkthrough .account { padding-block: 17px }
+  .walkthrough .rolloutNote { font-size: 15px; min-height: 100px; padding-block: 14px }
+  .outcome { min-height: 54px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 7px }
+  .steps { display: none }
+}
+@media (max-width: 380px) {
+  .walkthrough .files code { font-size: 12px; padding-inline: 5px }
+  .walkthrough .rolloutNote { min-height: 120px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walkthrough * { animation: none !important }
+  .elapsed { display: none }
 }
