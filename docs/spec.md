@@ -66,7 +66,7 @@ The [editor example](../examples/rollouts/README.md) registers `restoreTabs` and
 
 ### Dashboard and assignment registry
 
-The [hosted sandbox](https://mosaic.edgecode.dev/dashboard/) requires Edgecode sign-in. The Worker checks the session before serving the dashboard and its entry script. A device approval opens a session of up to 24 hours. The browser shows the signed-in profile and keeps a separate synthetic catalog history per account. It runs the compiled example functions to compare startup under current and proposed selections. The homepage examples remain public.
+The [hosted sandbox](https://mosaic.edgecode.dev/dashboard/) requires Edgecode sign-in. The Worker checks the session before serving the dashboard and its entry script. Google uses the same Edgecode callback as Signal. Email and password go through the Edgecode account service. Both sign-in methods open a Mosaic session of up to 24 hours. The browser shows the signed-in profile and keeps a separate synthetic catalog history per account. It runs the compiled example functions to compare startup under current and proposed selections. The homepage examples remain public.
 
 A separate dashboard build uses operator or viewer tokens to access a self-hosted Node service. The loopback sample requires a local operator token. The configured service binds each SQLite database to one workspace, selector alias, release, catalog, JWT issuer settings and optional Signal project.
 

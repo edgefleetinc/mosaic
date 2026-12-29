@@ -6,7 +6,8 @@ import catalog from '../../examples/rollouts/catalog.json'
 import { App } from '../../dashboard/ui/App'
 import { StartupFailure } from '../../dashboard/ui/shared'
 import { runSample, simulate } from './simulate'
-import { auth, sessionChannel, type Profile } from '../auth'
+import { canaryLink } from '../dashboardLink'
+import { auth, finishSignIn, sessionChannel, type Profile } from '../auth'
 
 // The homepage can prefill an unsaved canary. Only accept a sample percentage
 // and public tile IDs. The URL never carries an account, key or write action.
@@ -14,8 +15,7 @@ function homepagePlan() {
   const hash = location.hash
   if (!hash) return
   history.replaceState(null, '', location.pathname + location.search)
-  if (hash.length > 256) return
-  const match = /^#canary=(0|[1-9]\d?|100)&tiles=([\w,-]+)$/.exec(hash)
+  const match = canaryLink(hash)
   if (!match) return
   const rule = { kind: 'canary' as const, key: catalog.canaryKey, percent: Number(match[1]) }
   try {
@@ -29,8 +29,11 @@ const root = createRoot(document.getElementById('root')!)
 async function start() {
   const viewer = await auth<Profile | null>('session')
   if (!viewer) return location.reload()
+  finishSignIn()
   const { workspace, name, email, expiresAt } = viewer
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(sessionChannel) : null
+  // Also wake sign-in tabs after the full-page return from Google.
+  channel?.postMessage('signed-in')
   const reconnect = document.querySelector<HTMLDialogElement>('#reconnect')!
   // Older browsers may force-close a dialog on repeated Escape presses.
   let blocked = false

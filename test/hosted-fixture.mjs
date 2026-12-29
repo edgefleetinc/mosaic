@@ -1,75 +1,92 @@
 import { randomBytes } from 'node:crypto'
-import { serve } from 'srvx/node'
+import { build } from 'esbuild'
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
 import { preview } from 'vite'
-import worker from '../site/worker.ts'
 
 export const host = 'https://mosaic.edgecode.dev'
+export const credentials = { email: 'sam@example.test', password: 'demo-password-123' }
 
-// Only the relay and asset bindings are fixtures. Requests go through the
-// production Worker, including approval, cookie validation and revocation.
-export function fixture() {
+// Run the deployed entrypoints, including SQLite-backed grant redemption, in
+// workerd. External services are synthetic and cannot contact a real provider.
+export async function fixture() {
   const sessions = new Map()
-  const codes = new Set()
-  const state = { name: 'Sam', status: 'approved', unavailable: false, sessions }
-  const env = {
-    MOSAIC_SESSION_KEY: randomBytes(32).toString('base64url'),
-    ASSETS: { fetch: async input => new Response(new URL(input.url ?? input).pathname) },
-    RELAY: {
-      async fetch(url, init) {
-        const request = new Request(url, init)
-        const path = new URL(request.url).pathname
-        const token = request.headers.get('authorization')?.slice(7)
-        if (state.unavailable) throw new Error('Internal error should not be exposed')
-        if (path === '/api/auth/get-session') {
-          const name = sessions.get(token)
-          return Response.json(name ? { session: { token }, user: { id: name + '-private-id', name,
-            email: name.toLowerCase() + '@example.test' } } : null)
-        }
-        const data = await request.json()
-        if (path === '/api/auth/sign-out') {
-          sessions.delete(token)
-          return Response.json({ success: true })
-        }
-        if (data.client_id === 'edgecode-web' && path === '/api/auth/device/code') {
-          const device_code = 'private-device-' + crypto.randomUUID()
-          codes.add(device_code)
-          return Response.json({ user_code: 'ABCD2345', device_code, interval: 5, expires_in: 600 })
-        }
-        if (data.client_id === 'edgecode-web' && path === '/api/auth/device/token' &&
-            data.grant_type === 'urn:ietf:params:oauth:grant-type:device_code' && codes.has(data.device_code)) {
-          if (state.status !== 'approved') return Response.json({ error: state.status }, { status: 400 })
-          codes.delete(data.device_code)
-          const access_token = 'private-bearer-' + crypto.randomUUID()
-          sessions.set(access_token, state.name)
-          return Response.json({ access_token, expires_in: 604800 })
-        }
-        return new Response(null, { status: 400 })
-      },
-    },
+  const state = { enabled: true, status: 200, unavailable: false, sessions, requests: [],
+    assets: request => new Response(new URL(request.url).pathname) }
+  async function relay(request) {
+    const path = new URL(request.url).pathname
+    const token = request.headers.get('authorization')?.slice(7)
+    if (state.unavailable) return new Response('Internal error should not be exposed', { status: 503 })
+    if (path === '/api/auth/get-session') {
+      const user = sessions.get(token)
+      return Response.json(user ? { session: { token }, user } : null)
+    }
+    if (path === '/api/auth/sign-out') {
+      sessions.delete(token)
+      return Response.json({ success: true })
+    }
+    const data = await request.json()
+    state.requests.push({ path, data, headers: request.headers })
+    if (path === '/api/auth/sign-in/email' || path === '/api/auth/sign-up/email') {
+      if (state.status !== 200) return new Response('private failure', { status: state.status })
+      const name = data.name || (data.email === 'kim@example.test' ? 'Kim' : 'Sam')
+      const token = 'private-bearer-' + crypto.randomUUID()
+      const user = { id: name + '-private-id', name, email: data.email }
+      sessions.set(token, user)
+      return Response.json({ token, user }, { headers: { 'set-cookie': 'upstream=private; HttpOnly' } })
+    }
+    return new Response(null, { status: 404 })
   }
-  return { env, state, handle: req => worker.fetch(req, env) }
+
+  const { outputFiles } = await build({ entryPoints: ['site/entry.ts'], bundle: true,
+    format: 'esm', external: ['cloudflare:workers'], write: false })
+  // Use real HTTPS on loopback. WebKit rejects __Host- cookies over plain HTTP.
+  const mf = new Miniflare(convertV4MiniflareOptions({ host: '127.0.0.1', https: true, workers: [{
+    name: 'loopback', modules: true, compatibilityDate: '2026-12-17',
+    serviceBindings: { APP: 'mosaic' },
+    script: `export default {
+      async fetch(request, env) {
+        const url = new URL(request.url)
+        const host = '${host}'
+        const mapped = new Request(host + url.pathname + url.search, request)
+        if (mapped.headers.get('origin') === url.origin) mapped.headers.set('origin', host)
+        const result = await env.APP.fetch(mapped)
+        const location = result.headers.get('location')
+        if (!location?.startsWith(host + '/dashboard/')) return result
+        const response = new Response(result.body, result)
+        response.headers.set('location', location.replace(host, url.origin))
+        return response
+      }
+    }`,
+  }, {
+    name: 'mosaic', modules: true, compatibilityDate: '2026-12-17', script: outputFiles[0].text,
+    bindings: { MOSAIC_SESSION_KEY: randomBytes(32).toString('base64url') },
+    serviceBindings: { ASSETS: request => state.assets(request), RELAY: relay },
+    durableObjects: { GOOGLE_LOGINS: { className: 'GoogleLogin', useSQLite: true } },
+    outboundService: request => {
+      if (request.url !== 'https://edgecode.dev/api/auth/mosaic' || request.headers.has('cookie')) return new Response(null, { status: 403 })
+      return Response.json({ enabled: state.enabled })
+    },
+  }, {
+    name: 'site', modules: true, script: 'export default {}',
+    serviceBindings: { MOSAIC_LOGIN: { name: 'mosaic', entrypoint: 'MosaicLogin' } },
+  }] }))
+  const { MOSAIC_LOGIN } = await mf.getBindings('site')
+  const grant = data => MOSAIC_LOGIN.fetch('https://mosaic.internal/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subject: 'Sam-private-id', name: 'Sam', email: credentials.email, ...data }),
+  })
+  return { state, grant, url: (await mf.ready).href, handle: (path, init) => mf.dispatchFetch(host + path, init), close: () => mf.dispose() }
 }
 
-export async function hosted(policy) {
-  const { env, handle, state } = fixture()
-  // Serve only files here. The Worker under test owns dashboard routing.
-  const assets = await preview({ root: 'site', configFile: false, preview: {
-    host: '127.0.0.1', port: 0, open: false, headers: { 'Content-Security-Policy': policy },
-  } })
-  env.ASSETS.fetch = input => fetch(new URL(new URL(input.url ?? input).pathname, assets.resolvedUrls.local[0]), {
-    headers: { 'Accept-Encoding': 'identity' },
-  })
-  const server = serve({
-    hostname: '127.0.0.1', port: 0, silent: true, gracefulShutdown: false,
-    async fetch(request) {
-      const url = new URL(request.url)
-      const headers = new Headers(request.headers)
-      if (headers.get('origin') === url.origin) headers.set('origin', host)
-      const response = await handle(new Request(host + url.pathname + url.search, { method: request.method, headers }))
-      return response.headers.get('location') === host + '/dashboard/'
-        ? Response.redirect(url.origin + '/dashboard/', 302) : response
-    },
-  })
-  await server.ready()
-  return { url: server.url, state, async close() { await server.close(true); await assets.close() } }
+export async function hosted(policy, signInPolicy) {
+  const { url, state, grant, close } = await fixture()
+  const assets = await preview({ root: 'site', configFile: false, preview: { host: '127.0.0.1', port: 0, open: false } })
+  state.assets = async request => {
+    const path = new URL(request.url).pathname
+    const asset = await fetch(new URL(path, assets.resolvedUrls.local[0]), { headers: { 'Accept-Encoding': 'identity' } })
+    const response = new Response(asset.body, asset)
+    response.headers.set('Content-Security-Policy', path === '/sign-in/' ? signInPolicy : policy)
+    return response
+  }
+  return { url, state, grant, async close() { await close(); await assets.close() } }
 }

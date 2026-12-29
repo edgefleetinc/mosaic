@@ -59,7 +59,7 @@ In **A/B test**, compare the file reads for restoring every tab versus only the 
 
 ## Manage overlapping rollouts
 
-Sign in with Edgecode to open the [dashboard](https://mosaic.edgecode.dev/dashboard/). The sandbox keeps your sample changes in this browser. In **Last file on startup**, try 50% and enable `loadExtensions()`. The pilot reaches 53 of 100 sample accounts. Combined reach rises from 61 to 78. The dashboard also flags 21 accounts in the A/B control group that would receive the tested code. Inspect one account, review the changes and restore a prior revision without disturbing the other rollouts.
+Open the [dashboard](https://mosaic.edgecode.dev/dashboard/) and choose **Continue with Google** or enter your Edgecode email and password. You can also create an Edgecode account there. The sandbox keeps your sample changes in this browser. In **Last file on startup**, try 50% and enable `loadExtensions()`. The pilot reaches 53 of 100 sample accounts. Combined reach rises from 61 to 78. The dashboard also flags 21 accounts in the A/B control group that would receive the tested code. Inspect one account, review the changes and restore a prior revision without disturbing the other rollouts.
 
 ## Measure a rollout with Signal
 

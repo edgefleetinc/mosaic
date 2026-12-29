@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { chromium, firefox, webkit } from 'playwright-core'
-import { hosted } from './hosted-fixture.mjs'
+import { credentials, hosted } from './hosted-fixture.mjs'
 import { sample, seededEntries } from '../dashboard/sample.ts'
 import { serveDashboard } from '../dashboard/server/http.ts'
 import { openLog } from '../dashboard/server/log.ts'
@@ -14,6 +14,8 @@ import { dashboardFixture } from './dashboard-fixture.mjs'
 // The operator and JWT tests always use a private temporary directory on loopback.
 const live = process.argv[2]
 const headers = await readFile('site/dist/_headers', 'utf8')
+const signInPolicy = headers.split('/sign-in/*')[1]?.match(/Content-Security-Policy: (.+)/)?.[1]
+assert.ok(signInPolicy?.includes("form-action 'self' https://edgecode.dev https://accounts.google.com;"))
 const policy = headers.split('/dashboard/*')[1]?.match(/Content-Security-Policy: (.+)/)?.[1]
 assert.match(policy ?? '', /connect-src 'self'/)
 assert.match(policy, /frame-ancestors 'none'/)
@@ -24,8 +26,10 @@ for (const file of await readdir('site/dist', { recursive: true })) {
     assert.ok(!/X-Mosaic-Client|["'`/]\/operator["'`?]|SIGNAL_AUTH_TOKEN|MOSAIC_ADMIN|MOSAIC_SESSION_KEY|relay\.internal|device_code|node:sqlite|\.sqlite\b/.test(asset), file)
   }
 }
-const server = live ? null : await hosted(policy)
+const server = live ? null : await hosted(policy, signInPolicy)
 const base = live ?? server.url
+// Miniflare generates its own loopback certificate. Always check the live certificate.
+const localTLS = { ignoreHTTPSErrors: !live }
 const url = new URL('/dashboard/', base).href
 const browser = await (process.env.MOSAIC_TEST_BROWSER === 'webkit' ? webkit.launch()
   : process.env.MOSAIC_TEST_BROWSER === 'firefox' ? firefox.launch() : chromium.launch({ channel: 'chrome' }))
@@ -50,7 +54,7 @@ function observe(page, host, operator = false, expected = []) {
   })
   page.on('request', request => {
     const { pathname, origin, search } = new URL(request.url())
-    const auth = !operator && !live && /^\/auth\/(start|poll|sign-out)$/.test(pathname) && !search
+    const auth = !operator && !live && /^\/auth\/(google|login|signup|sign-out)$/.test(pathname) && !search
     if (origin !== new URL(host).origin || pathname.startsWith('/cdn-cgi/') ||
         (request.method() !== 'GET' && !((auth || (operator && pathname === '/operator' && !search)) && request.method() === 'POST'))) {
       errors.push('Unexpected request to ' + origin + pathname)
@@ -73,27 +77,121 @@ async function layout(page) {
   assert.ok(!modal, 'Dialog overflow at ' + width)
 }
 
-async function login(page) {
+async function login(page, email = credentials.email) {
   if (live) throw new Error('Only the local relay fixture supports test sign-in')
-  await click(page, 'Continue with Edgecode')
-  const link = page.getByRole('link', { name: /Open Edgecode/ })
-  await link.waitFor()
-  assert.equal(await link.getAttribute('href'), 'https://auth.edgecode.dev/device?user_code=ABCD2345')
-  await see(page, 'Waiting for approval…')
-  await page.clock.fastForward(5100)
+  await page.getByLabel('Work email').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(credentials.password)
+  await click(page.locator('form'), 'Sign in')
+}
+
+async function google() {
+  const page = await browser.newPage({ ...localTLS, viewport: { width: 390, height: 840 } })
+  page.setDefaultTimeout(8000)
+  page.on('pageerror', error => errors.push(error.message))
+  const site = 'https://edgecode.dev/api/auth/mosaic'
+  let outcome = 'cancel'
+  await page.route('**/*', async route => {
+    const request = route.request()
+    const target = new URL(request.url())
+    if (target.origin === new URL(base).origin) return route.continue()
+    if (target.origin + target.pathname !== site) {
+      errors.push('Unexpected provider request')
+      return route.abort()
+    }
+    const challenge = target.searchParams.get('challenge')
+    assert.equal(request.method(), 'POST')
+    assert.equal(request.headers().origin, new URL(base).origin)
+    assert.match(challenge, /^[a-f0-9]{64}$/)
+    assert.deepEqual([...target.searchParams.keys()], ['challenge'])
+    assert.ok(!request.postData())
+    if (outcome === 'expired') await page.context().clearCookies({ name: '__Host-mosaic-google' })
+    const result = outcome === 'cancel' ? 'error=failed' : 'code=' + await (await server.grant({ challenge })).text()
+    const callback = new URL('/auth/google/callback?' + result, base)
+    // Model the provider page navigating back. WebKit cannot fulfill a route with a 303.
+    await route.fulfill({ contentType: 'text/html', body: '<meta http-equiv="refresh" content="0;url=' + callback.href + '">' })
+  })
+  try {
+    for (const hash of ['#signal', '#canary=10&tiles=t_17,t_18']) {
+      await page.goto(url + hash)
+      await page.getByLabel('Work email').fill('never-sent@example.test')
+      await page.getByLabel('Password', { exact: true }).fill(credentials.password)
+      await click(page, 'Continue with Google')
+      await see(page, /Google sign-in didn’t finish/)
+      assert.equal(page.url(), url + hash)
+      outcome = 'expired'
+      await click(page, 'Continue with Google')
+      await see(page, /Google sign-in expired/)
+      assert.equal(page.url(), url + hash)
+      outcome = 'success'
+      await click(page, 'Continue with Google')
+      if (hash === '#signal') await see(page.getByRole('region', { name: 'Performance details' }), /Sample data/)
+      else {
+        await see(editor(page), '4 changed')
+        assert.equal(await page.getByRole('slider').inputValue(), '10')
+        await click(page, 'Cancel')
+      }
+      assert.equal(page.url(), url)
+      await page.goto(new URL('/auth/google/callback?error=failed', base).href)
+      await version(page, 7)
+      assert.equal(page.url(), url)
+      await click(page, /Sam.*Sandbox/)
+      await see(session(page), credentials.email)
+      await click(session(page), 'Sign out')
+      await see(page, 'Sign in to Mosaic')
+      assert.equal(await page.getByRole('alert').count(), 0)
+      outcome = 'cancel'
+      await page.goto('about:blank')
+    }
+  } finally { await page.close() }
+  console.log('Verified Google form origin, cancellation, dashboard links and sign-out')
+}
+
+async function signup() {
+  const page = await browser.newPage({ ...localTLS, viewport: { width: 320, height: 780 } })
+  observe(page, base)
+  server.state.enabled = false
+  try {
+    await page.goto(url)
+    await page.getByLabel('Work email').fill(credentials.email)
+    await click(page.getByRole('group', { name: 'Account' }), 'Create account')
+    await page.getByLabel('Your name').fill('Sam')
+    assert.equal(await page.getByLabel('Work email').inputValue(), credentials.email)
+    await button(page, 'Continue with Google').waitFor({ state: 'detached' })
+    await layout(page)
+    const password = page.getByLabel('Password', { exact: true })
+    await password.fill('too short')
+    await click(page.locator('form'), 'Create account')
+    assert.equal(await password.evaluate(el => el.validity.tooShort), true)
+    await password.fill(credentials.password)
+    await click(page, 'Show password')
+    assert.equal(await password.getAttribute('type'), 'text')
+    await click(page, 'Hide password')
+    assert.equal(await password.getAttribute('type'), 'password')
+    await click(page.locator('form'), 'Create account')
+    await version(page, 7)
+    await click(page, /Sam.*Sandbox/)
+    await see(session(page), credentials.email)
+  } finally {
+    server.state.enabled = true
+    await page.close()
+  }
+  console.log('Verified email signup on small screens when Google is unavailable')
 }
 
 async function gate() {
-  const page = await browser.newPage({ viewport: { width: 320, height: 780 } })
+  const page = await browser.newPage({ ...localTLS, viewport: { width: 320, height: 780 } })
   observe(page, base)
   for (const link of [url, url + '#signal', url + 'index.html', url.slice(0, -1)]) {
     await page.goto('about:blank')
     const response = await page.goto(link)
     assert.equal(response.status(), 200)
-    assert.equal(response.headers()['content-security-policy'], policy)
+    assert.equal(response.headers()['content-security-policy'], signInPolicy)
     assert.match(response.headers()['cache-control'] ?? '', /private, no-store, no-transform/)
-    assert.equal(response.headers()['referrer-policy'], 'no-referrer')
+    assert.equal(response.headers()['referrer-policy'], 'strict-origin')
     await see(page, 'Sign in to Mosaic')
+    await button(page, 'Continue with Google').and(page.locator(':enabled')).waitFor()
+    await page.getByLabel('Work email').waitFor()
+    await page.getByLabel('Password', { exact: true }).waitFor()
     await layout(page)
     assert.equal(await page.getByRole('navigation').count(), 0)
     assert.equal(await page.locator('[src^="/dashboard/assets/"]').count(), 0)
@@ -105,7 +203,7 @@ async function gate() {
 }
 
 async function sandbox(width = 1280) {
-  const context = await browser.newContext({ viewport: { width, height: 880 }, reducedMotion: 'reduce' })
+  const context = await browser.newContext({ ...localTLS, viewport: { width, height: 880 }, reducedMotion: 'reduce' })
   const page = await context.newPage()
   observe(page, base)
   await page.clock.install()
@@ -120,13 +218,15 @@ async function sandbox(width = 1280) {
   assert.equal(await page.locator('.plot button').count(), 7)
   assert.equal(await button(page, 'Review audience').count(), 0)
   const account = button(page, /Sam.*Sandbox/)
-  await account.click()
+  // WebKit does not focus buttons on pointer clicks. Open by keyboard for this focus check.
+  await account.press('Enter')
   await see(session(page), 'Signed in as Sam')
   await see(session(page), 'sam@example.test')
   await see(session(page), /Changes stay in this browser/)
   assert.equal(await button(page, 'Sign out').count(), 1)
   await layout(page)
-  await page.keyboard.press('Tab')
+  // macOS WebKit uses Option-Tab to include standard buttons in keyboard traversal.
+  await page.keyboard.press(process.platform === 'darwin' && browser.browserType() === webkit ? 'Alt+Tab' : 'Tab')
   assert.ok(await session(page).evaluate(el => el.contains(document.activeElement)))
   await page.keyboard.press('Escape')
   await session(page).waitFor({ state: 'hidden' })
@@ -165,32 +265,30 @@ async function accounts() {
   await see(page, 'Sign in to Mosaic')
   await see(other, 'Sign in to Mosaic')
   await other.close()
-  server.state.status = 'access_denied'
+  server.state.status = 401
   await login(page)
-  await see(page, /Sign-in declined/)
-  server.state.status = 'expired_token'
+  await see(page, /Check your email/)
+  server.state.status = 429
   await login(page)
-  await see(page, /code expired/)
-  server.state.status = 'approved'
-  server.state.name = 'Kim'
-  await login(page)
+  await see(page, /Too many attempts/)
+  server.state.status = 200
+  await login(page, 'kim@example.test')
   await version(page, 7)
   await click(page, /Kim.*Sandbox/)
   await see(session(page), 'Signed in as Kim')
   await click(session(page), 'Sign out')
   await see(page, 'Sign in to Mosaic')
-  server.state.name = 'Sam'
   await login(page)
   await version(page, 8)
   server.state.sessions.clear()
   await click(page, 'Refresh workspace')
   await see(page, 'Sign in to Mosaic')
   await page.context().close()
-  console.log('Verified approval errors, sign-out across tabs, independent saved workspaces and revoked sessions')
+  console.log('Verified email errors, sign-out across tabs, independent saved workspaces and revoked sessions')
 }
 
 async function connectionLoss() {
-  const context = await browser.newContext()
+  const context = await browser.newContext(localTLS)
   const page = await context.newPage()
   const other = await context.newPage()
   try {
@@ -199,10 +297,9 @@ async function connectionLoss() {
       tab.on('pageerror', err => errors.push(err.message))
       await tab.clock.install()
       await tab.goto(url)
-      await click(tab, 'Continue with Edgecode')
-      await see(tab, 'Waiting for approval…')
+      await see(tab, 'Sign in to Mosaic')
     }
-    await page.clock.fastForward(5100)
+    await login(page)
     await version(page, 7)
     await version(other, 7)
     await other.close()
@@ -232,7 +329,7 @@ async function connectionLoss() {
     assert.equal((await context.cookies()).filter(item => item.name.startsWith('__Host-mosaic-')).length, 0)
     await click(page, 'Return to sign-in')
     await see(page, 'Sign in to Mosaic')
-    console.log('Verified shared approval, draft recovery and local sign-out during relay outages')
+    console.log('Verified cross-tab sign-in, draft recovery and local sign-out during relay outages')
   } finally {
     server.state.unavailable = false
     await context.close()
@@ -458,7 +555,7 @@ async function performance() {
 }
 
 async function homepage() {
-  const page = await browser.newPage({ viewport: { width: 390, height: 840 }, reducedMotion: 'reduce' })
+  const page = await browser.newPage({ ...localTLS, viewport: { width: 390, height: 840 }, reducedMotion: 'reduce' })
   observe(page, base)
   await page.clock.install()
   await page.goto(new URL('?example=canary#demo', base).href)
@@ -519,7 +616,7 @@ async function mobile() {
 }
 
 async function temporarySession() {
-  const page = await browser.newPage()
+  const page = await browser.newPage(localTLS)
   observe(page, base)
   await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }))
   await page.clock.install()
@@ -728,6 +825,8 @@ async function configured() {
 try {
   await gate()
   if (!live) {
+    await signup()
+    await google()
     await accounts()
     await connectionLoss()
     await lifecycle()

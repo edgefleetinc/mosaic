@@ -11,5 +11,5 @@
 
 /sign-in/*
   Cache-Control: private, no-store, no-transform
-  Content-Security-Policy: default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
-  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self' https://edgecode.dev https://accounts.google.com; frame-ancestors 'none'
+  Referrer-Policy: strict-origin
