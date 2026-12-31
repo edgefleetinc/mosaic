@@ -689,6 +689,20 @@ async function homepage() {
 async function mobile() {
   for (const width of [320, 390, 768, 900, 1024]) {
     const page = await sandbox(width)
+    if (width === 320) {
+      // A slow font download must not let a new label push the slider
+      // or actions away from the pointer during an edit.
+      await see(editor(page), /120 calls/)
+      await page.evaluate(() => { document.body.style.fontFamily = 'system-ui, sans-serif' })
+      const positions = () => page.evaluate(() => ['.plot', '#percent', '.detail-foot']
+        .map(q => Math.round(document.querySelector(q).getBoundingClientRect().top + scrollY)))
+      const start = await positions()
+      for (const value of ['50%', '100%', '10%']) {
+        await click(page, value)
+        assert.deepEqual(await positions(), start, 'Fallback font at ' + value)
+      }
+      await page.evaluate(() => { document.body.style.removeProperty('font-family') })
+    }
     await click(page, '25%')
     await click(page, 'Review changes')
     await reason(page).waitFor()

@@ -86,6 +86,16 @@ async function playback(width) {
   await playing.waitFor()
   assert.doesNotMatch(await page.locator('body').innerText(), /Live examples|From JWT to function/)
   await click('Pause')
+  if (width === 768) {
+    const [fallback, loaded] = await demo.locator('.rollout').evaluate(async panel => {
+      await document.fonts.ready
+      panel.style.fontFamily = 'sans-serif'
+      const height = panel.getBoundingClientRect().height
+      panel.style.removeProperty('font-family')
+      return [height, panel.getBoundingClientRect().height]
+    })
+    assert.equal(fallback, loaded, 'Font swap moved the walkthrough')
+  }
   const first = await title()
   await page.clock.fastForward(20_000)
   assert.equal(await title(), first)
