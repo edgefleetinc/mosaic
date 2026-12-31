@@ -139,13 +139,14 @@ footer a:first-child { margin-right: auto }
 @keyframes route { 0% { left: 0; opacity: 0 } 20%, 78% { opacity: 1 } 100% { left: calc(100% - 8px); opacity: 0 } }
 .walkthrough[data-playing=false] :is(.elapsed, .line span) { animation-play-state: paused }
 .outcome { gap: 10px; justify-content: space-between; min-height: 34px; flex-wrap: wrap; color: #53607a; font-size: 15px }
-.walkthrough .rolloutNote { font-size: 16px; min-height: 65px; color: #364661; background: #f6f9ff }
+.walkthrough .rolloutNote { font-size: 16px; min-height: calc(2lh + 31px); color: #364661; background: #f6f9ff }
 .steps { gap: 5px; flex-shrink: 0 }
 .steps span { width: 7px; height: 7px; border-radius: 6px; background: #c9d5ec }
 .steps .current { width: 18px; background: var(--blue) }
 .walkthrough .capture strong, .walkthrough .rolloutNote > span:first-child, .outcome { animation: reveal .35s ease-out both }
 @keyframes reveal { from { opacity: .4; transform: translateY(5px) } }
 @media (min-width: 761px) and (max-width: 1020px) {
+  .demoControls button { padding-inline: 6px }
   .walkthrough .rolloutNote { min-height: 88px }
   .outcome { flex-direction: column; align-items: flex-start; justify-content: center; min-height: 60px }
 }

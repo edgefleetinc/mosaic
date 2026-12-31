@@ -87,14 +87,14 @@ async function playback(width) {
   assert.doesNotMatch(await page.locator('body').innerText(), /Live examples|From JWT to function/)
   await click('Pause')
   if (width === 768) {
-    const [fallback, loaded] = await demo.locator('.rollout').evaluate(async panel => {
+    const heights = await demo.locator('.rollout').evaluate(async panel => {
       await document.fonts.ready
-      panel.style.fontFamily = 'sans-serif'
-      const height = panel.getBoundingClientRect().height
-      panel.style.removeProperty('font-family')
-      return [height, panel.getBoundingClientRect().height]
+      return ['sans-serif', 'Verdana, sans-serif', ''].map(font => {
+        panel.style.fontFamily = font
+        return panel.getBoundingClientRect().height
+      })
     })
-    assert.equal(fallback, loaded, 'Font swap moved the walkthrough')
+    assert.equal(new Set(heights).size, 1, 'Font swap moved the walkthrough')
   }
   const first = await title()
   await page.clock.fastForward(20_000)
@@ -146,7 +146,7 @@ async function playback(width) {
   console.log('Verified automatic playback, pause, manual editing and reduced motion at', width)
 }
 try {
-  for (const width of [1280, 768, 390, 320]) await playback(width)
+  for (const width of [1280, 1024, 768, 390, 320]) await playback(width)
   for (const width of [1280, 390, 320, 768, 900]) {
     const page = await browser.newPage({
       viewport: { width, height: 960 }, reducedMotion: 'reduce',

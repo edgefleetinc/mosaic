@@ -442,7 +442,7 @@ details > :not(summary) { margin-top: 8px }
   .pending-preview { gap: 14px }
   .pending-preview .delta { font-size: 12px }
 }
-@media (min-width: 851px) and (max-width: 910px) {
+@media (min-width: 851px) and (max-width: 960px) {
   .pending-preview { padding-inline: 12px; gap: 10px }
   .pending-preview .delta { column-gap: 6px }
   .detail-foot .actions { width: 100% }
@@ -551,6 +551,7 @@ details > :not(summary) { margin-top: 8px }
 }
 @media (max-width: 405px) {
   nav svg { display: none }
+  .reach strong { min-height: 2lh }
   .reach p { grid-column: 1 / -1 }
   .reach div { grid-row: 1 }
 }
@@ -583,18 +584,29 @@ details > :not(summary) { margin-top: 8px }
   .large-audience .legend span { display: grid; grid-template-columns: auto 1fr; gap: 2px 5px }
   .large-audience .legend b { grid-column: 2 }
 }
-@media (max-width: 480px) {
+@media (max-width: 540px) {
   .large-audience .reach { grid-template-columns: 1fr }
   .large-audience .reach div { grid-column: 1; grid-row: 2 }
 }
-/* Reserve a second line where the impact labels can wrap in the system
-   font. The preview column changes width independently of the viewport. */
-@container (max-width: 360px) {
+/* Size the reserved lines in character widths. A wider fallback font can
+   wrap the same totals sooner while the app font is still downloading. */
+@media (min-width: 641px) {
+  .reach { container-type: inline-size }
+  @container (max-width: 29ch) {
+    .large-audience .reach strong { min-height: 2lh }
+    .reach p { min-height: 2lh; align-items: flex-start }
+  }
+}
+@container (max-width: 50ch) {
   .large-audience .pending-preview strong { font-size: clamp(15px, 5.5cqi, 18px) }
   .large-audience .pending-preview .delta { min-height: calc(2lh + 8px); align-content: start }
 }
-@container (max-width: 280px) {
+@container (max-width: 40ch) {
+  .pending-preview strong { font-size: clamp(16px, 6cqi, 18px) }
   .pending-preview .delta { min-height: calc(2lh + 8px); align-content: start }
+}
+@container (max-width: 34ch) {
+  .large-audience .pending-preview strong { min-height: 2lh }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
