@@ -16,6 +16,10 @@ The hosted sandbox keeps a separate sample for each account in this browser. Sig
 
 ## Try a rollout
 
+Drag the percentage slider or toggle a function. In the sandbox, reach, overlap, function counts and the amber **Preview** point update as you edit. The solid line shows saved history. Choose **Discard** to return to the saved values. Only publishing a change affects live assignments.
+
+In a connected workspace the server calculates aggregate counts so the audience stays private. The dashboard keeps the last counts on screen during a drag and enables **Review** once the latest input is confirmed. Saved changes sync across tabs. A visible team dashboard also checks for changes every 15 seconds. If someone publishes while you are editing or reviewing, Mosaic keeps your work on screen and warns you before you continue.
+
 1. Open the [sandbox](https://mosaic.edgecode.dev/dashboard/) and choose **Last file on startup**. The 10% pilot and two other live rules reach 61 unique accounts. Six accounts qualify through multiple rules. Choose **1% → Compare an account → Leo**. The simulation runs the same compiled exports as the [playground](https://mosaic.edgecode.dev/#demo). Leo would open three files instead of one.
 2. Choose **50%** and enable **loadExtensions()**. The pilot matches 53 accounts. Combined reach increases to 78. Seventeen accounts join and 30 already receiving overrides change code. Another 21 accounts in group A would now skip extensions, making the A/B comparison unreliable. Try unchecking that function before you proceed.
 3. Choose **Review changes**, check the function counts and add a reason. **Publish changes** updates the sample workspace. Click a point in **Reach by revision** to see its before and after details. **Restore v6** returns only the startup pilot to its earlier 10% rule. **Activity** keeps both revisions.
@@ -117,6 +121,8 @@ For a runnable integration test, run `npm run build && npm run build:dashboard &
 ## Signal
 
 Open [Signal performance](https://mosaic.edgecode.dev/dashboard/#signal) or choose **View performance** on a published rollout. Select a rollout, revision, function and time window. The list summarizes the first selected function on each rollout’s latest publication. The detail view can show any function from an earlier publication, including after a pause or rollback.
+
+Connected Signal reports refresh every 30 seconds while the tab is visible and when you return to it. The report stays visible while the next reading loads. Editing a rollout changes the assignment preview only. Signal continues to show calls measured against the published revision.
 
 **Try it without a Signal project.** The hosted sandbox starts with illustrative data. Choose **Run 100 startups** to execute the compiled code for all 100 sample accounts. Five saved tab lists are damaged. With the original assignments, the canary restores 10 workspaces with no exceptions. Four of the 90 base calls fail and skip extension loading. Publish a larger canary, run it again and check which calls changed. Timings depend on your browser. Local results stay on that screen and the sample sends nothing to Signal.
 

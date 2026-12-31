@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Activity, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Play, RefreshCw } from 'lucide-react'
-import { isRollout } from '../model.ts'
+import { isRollout, Problem } from '../model.ts'
 import type { Board, Client, Entry, Hours, Metrics, PerformanceReport, SampleRun, Tile } from '../model.ts'
-import { accounts, Badge, count, guide, labels, message, Strategy, version, when } from './shared'
+import { accounts, Badge, count, guide, labels, message, sameWorkspace, Strategy, version, when } from './shared'
 
 const windows = [[1, '1h'], [24, '24h'], [168, '7d'], [720, '30d']] as const
 const windowLabel = (hours: number) => hours === 1 ? 'Last hour' :
@@ -16,41 +16,88 @@ const sourceName = { sample: 'Sample data', local: 'Local run', recent: 'Recent 
 const perPage = 4
 
 // Share requests between the list and the chart, scoped to this signed-in
-// view. A changed board, window or explicit refresh starts a new read.
+// view. Refresh connected data while visible. Sample results represent
+// fixed publications or an explicit run and never invent new observations.
 function useReader(board: Board, client: Client, hours: Hours, refresh = 0, local?: SampleRun) {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (board.signal !== 'connected') return
+    const update = () => { if (!document.hidden) setTick(n => n + 1) }
+    const timer = setInterval(update, 30_000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [board, hours, refresh])
   return useMemo(() => {
     const cache = new Map<string, Promise<PerformanceReport>>()
-    return (revision: number, tile: string) => {
+    function get(revision: number, tile: string) {
       const key = revision + '/' + tile
       const response = cache.get(key) ?? (local ? Promise.resolve(local(revision, tile))
         : client.request({ kind: 'performance', expected: board.version, revision, tile, hours }))
       cache.set(key, response)
       return response
     }
-  }, [board, client, hours, refresh, local])
+    return { get, board, hours, local }
+  }, [board, client, hours, refresh, local, tick])
 }
 type Reader = ReturnType<typeof useReader>
-function useReport(read: Reader, revision: number, tile: string) {
-  const [result, setResult] = useState<{ read: Reader, revision: number, tile: string, report?: PerformanceReport, error?: string }>()
+type Reading = { read: Reader, entry: Entry, tile: Tile, report?: PerformanceReport, error?: string }
+
+// Keep a reading across workspace updates only while the same signed-in
+// viewer can still see that publication in the current history.
+function inScope(result: Reading, read: Reader, entry: Entry) {
+  if (result.entry.rollout.id !== entry.rollout.id || result.read.local !== read.local) return false
+  const previous = result.read.board
+  const { board } = read
+  return previous === board || (sameWorkspace(previous, board) &&
+    board.history.some(e => isRollout(e) && e.rollout.id === result.entry.rollout.id &&
+      e.revision === result.entry.revision && e.at === result.entry.at))
+}
+
+function sameMeasurement(previous: Reading, read: Reader, entry: Entry, tile: Tile) {
+  return previous.read.hours === read.hours &&
+    previous.entry.revision === entry.revision && previous.entry.at === entry.at &&
+    previous.tile.id === tile.id && previous.tile.revision === tile.revision
+}
+
+function useReport(read: Reader, entry: Entry, tile: Tile) {
+  const [result, setResult] = useState<Reading>()
   useEffect(() => {
     let active = true
-    read(revision, tile).then(
-      report => { if (active) setResult({ read, revision, tile, report }) },
-      error => { if (active) setResult({ read, revision, tile, error: message(error) }) },
+    read.get(entry.revision, tile.id).then(
+      report => { if (active) setResult({ read, entry, tile, report }) },
+      error => {
+        if (!active) return
+        // A concurrent publish can race a scheduled read. Keep the last
+        // reading until workspace sync catches up, as for network outages
+        // and rate limits. Drop it on denied access or invalid data.
+        const transient = !(error instanceof Problem) || error.status === 409 || error.status === 503
+        setResult(previous => ({
+          read, entry, tile, error: message(error),
+          report: transient && previous && inScope(previous, read, entry) && sameMeasurement(previous, read, entry, tile)
+            ? previous.report : undefined,
+        }))
+      },
     )
     return () => { active = false }
-  }, [read, revision, tile])
-  return result?.read === read && result.revision === revision && result.tile === tile ? result : undefined
+  }, [read, entry, tile])
+  if (!result || !inScope(result, read, entry)) return
+  const pending = result.read !== read || result.entry !== entry || result.tile !== tile
+  return { ...result, pending, changing: !sameMeasurement(result, read, entry, tile) }
 }
 
 function Summary({ read, entry, tile }: { read: Reader, entry: Entry, tile: Tile }) {
-  const result = useReport(read, entry.revision, tile.id)
+  const result = useReport(read, entry, tile)
   if (!result) return <>Reading Signal…</>
   if (!result.report) return <>Signal unavailable</>
   const { override, hours, source, ignoredOperations } = result.report
-  return <>{override ? <>{calls(override)} · {number(rate(override))}% failed · {ms(override.p95)} p95</>
+  return <>{result.changing && <>Showing {version(result.entry)} · {result.tile.name}() · </>}
+    {override ? <>{calls(override)} · {number(rate(override))}% failed · {ms(override.p95)} p95</>
     : 'No override calls recorded'}{source === 'recent' ? ' · Recent sample' : null}
-    {source !== 'local' && ' · ' + windowLabel(hours)}{ignoredOperations && ' · Partial report'}</>
+    {source !== 'local' && ' · ' + windowLabel(hours)}{ignoredOperations && ' · Partial report'}
+    {result.error && ' · Refresh failed'}</>
 }
 
 export function SignalSummary({ board, client, entry, open }: {
@@ -61,7 +108,7 @@ export function SignalSummary({ board, client, entry, open }: {
   return <button className="signal-summary" onClick={open}>
     <Activity />
     <span>
-      <strong>Signal{board.signal === 'sample' && ' · Sample data'} · {tile.name}() · {version(entry)}</strong>
+      <strong>Signal{board.signal === 'sample' && ' · Sample data'} · {tile.name}() · Published {version(entry)}</strong>
       <small><Summary read={read} entry={entry} tile={tile} /></small>
     </span>
     <span className="link">View performance <ArrowRight /></span>
@@ -146,9 +193,10 @@ function Detail({ read, item, board, select, retry }: {
   const allowed = entry.rollout.plan.allowed
   const tiles = allowed.map(id => board.catalog.tiles.find(t => t.id === id)!)
   const tile = tiles.find(t => t.id === selected) ?? tiles[0]
-  const result = useReport(read, entry.revision, tile.id)
+  const result = useReport(read, entry, tile)
   const report = result?.report
-  const current = entry === releases[0] && rollout.status === 'live'
+  const shown = result?.entry ?? entry
+  const current = shown.revision === releases[0].revision && rollout.status === 'live'
   return <section className="signal-detail" aria-label="Performance details">
     <div className="row">
       <h3>{entry.rollout.name}</h3>
@@ -173,16 +221,20 @@ function Detail({ read, item, board, select, retry }: {
         </select>
       </label>
     </div>
-    <small>{current ? 'Published' : 'Past revision published'} {when(entry)}{report && <>
+    <small>{current ? 'Published' : 'Past revision published'} {when(shown)}{report && <>
       {' · '}{sourceName[report.source]}{report.source !== 'local' && ' · ' + windowLabel(report.hours)}
       {' · '}Read {new Date(report.readAt).toLocaleTimeString()}
-    </>}</small>
-    <div className="observations" aria-live="polite" aria-busy={!result}>
-      {!result ? <p>Reading Signal…</p> : report ? <>
+    </>}{result?.changing && <span className="updating">
+      Updating… Showing {version(shown)} · {result.tile.name}()
+    </span>}</small>
+    <div className="observations" aria-live="polite" aria-busy={!result || result.pending}>
+      {result?.error && <div className="error" role="alert">{result.error}
+        {report && ' Showing the last reading.'} <button className="link" onClick={retry}>Try again</button></div>}
+      {!result ? <p>Reading Signal…</p> : report && <>
         {report.source === 'recent' && <p className="warn">Only recent samples are available. Indexed history may be delayed or unavailable.</p>}
         {report.ignoredOperations && <p className="warn">Unexpected operations were ignored. Some groups may be missing.
           Check the app’s Signal instrumentation.</p>}
-        {report.base || report.override ? <Comparison report={report} entry={entry} /> :
+        {report.base || report.override ? <Comparison report={report} entry={shown} /> :
           <div className="no-calls">
             <Activity /><h3>{report.ignoredOperations ? 'No matching calls' : 'No calls recorded'}</h3>
             <p>{report.source === 'local' ? 'This run covers only live revisions and functions reached during startup.'
@@ -193,7 +245,7 @@ function Detail({ read, item, board, select, retry }: {
           </div>}
         {current && audience.controlOverrides > 0 && <p className="warn">{accounts(audience.controlOverrides)} excluded
           from the current control group because another rollout grants the tested code.</p>}
-      </> : <div className="error" role="alert">{result.error} <button className="link" onClick={retry}>Try again</button></div>}
+      </>}
     </div>
   </section>
 }
@@ -204,7 +256,8 @@ export function Performance({ board, client, initial, select }: {
   const [id, setId] = useState(initial)
   const [hours, setHours] = useState<Hours>(24)
   const [refresh, setRefresh] = useState(0)
-  const [local, setLocal] = useState<SampleRun>()
+  const [runResult, setRunResult] = useState<{ version: string, results: SampleRun }>()
+  const local = runResult?.version === board.version ? runResult.results : undefined
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
   const read = useReader(board, client, hours, refresh, local)
@@ -215,7 +268,7 @@ export function Performance({ board, client, initial, select }: {
     setError('')
     try {
       const results = await client.runSample(board.version)
-      setLocal(() => results)
+      setRunResult({ version: board.version, results })
     } catch (e) { setError(message(e)) }
     finally { setRunning(false) }
   }
@@ -239,12 +292,13 @@ export function Performance({ board, client, initial, select }: {
     <div className="row performance-head">
       <div className="tools"><h2>Rollout performance</h2>
         {board.signal === 'sample' && <span className="sample-label">{local ? 'Local run' : 'Sample data'}</span>}
+        {board.signal === 'connected' && <span className="sample-label">Auto-refresh · 30s</span>}
       </div>
       {selected && <div className="tools">
         {client.runSample && <button className="btn run-sample" disabled={running} onClick={run}>
           <Play />{running ? 'Running…' : local ? 'Run again' : 'Run 100 startups'}
         </button>}
-        {local ? <button className="link" onClick={() => setLocal(undefined)}>Back to sample data</button> : <>
+        {local ? <button className="link" onClick={() => setRunResult(undefined)}>Back to sample data</button> : <>
           <div className="time-window" role="group" aria-label="Time window">
             {windows.map(([n, label]) => <button key={n} aria-pressed={hours === n} onClick={() => setHours(n)}>{label}</button>)}
           </div>
@@ -281,7 +335,7 @@ export function Performance({ board, client, initial, select }: {
             </button>
           })}
         </aside>
-        <Detail key={selected.rollout.id + !!local} board={board} item={selected} read={read}
+        <Detail key={selected.rollout.id} board={board} item={selected} read={read}
           select={() => select(selected.rollout.id)} retry={retry} />
       </div>
       <p className="performance-note">{!local && 'Counts reflect sampled function calls. '}An override shared by several rollouts appears in each.

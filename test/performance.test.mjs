@@ -298,11 +298,18 @@ test('reader pins the project, operation, route and actual window and distinguis
     }
     await assert.rejects(request(query), { status: 502 })
   }
-  for (const [status, message] of [[403, /performance read access/], [429, /rate limited/], [500, /unavailable/]]) {
+  for (const [status, expected, message] of [
+    [401, 502, /read permission/], [403, 502, /performance read access/],
+    [429, 503, /rate limited/], [500, 503, /unavailable/], [504, 503, /unavailable/],
+  ]) {
     reply = () => new Response('private-note', { status })
-    await assert.rejects(request(query), e => !e.message.includes('private-note') && message.test(e.message))
+    await assert.rejects(request(query), e => e.status === expected && !e.message.includes('private-note') && message.test(e.message))
   }
+  reply = () => new Response('invalid json')
+  await assert.rejects(request(query), { status: 502 })
   reply = () => { throw new Error('private-note') }
-  await assert.rejects(request(query), /unavailable/)
+  await assert.rejects(request(query), { status: 503, message: /unavailable/ })
+  reply = () => { throw new DOMException('Timed out', 'TimeoutError') }
+  await assert.rejects(request(query), { status: 503, message: /unavailable/ })
   assert.equal((await request({ kind: 'read' })).version, query.expected)
 })

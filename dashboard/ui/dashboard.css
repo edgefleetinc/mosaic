@@ -37,7 +37,7 @@ small { font-size: 13px; display: block }
 p, strong, h2, h3, code, small, span { overflow-wrap: anywhere }
 .row, .tools, .actions, .btn, .icon, .bar .shell, .wordmark, nav, .project, .heading, .context, .context span,
 .strategy, .badge, .filters, .search, .status-filter, .legend, .legend span, .delta, .delta span, footer,
-.detail-head, .detail-foot, .meta, .matched, .modal-head, .entry-title, .entry-impact, .brand-block {
+.detail-head, .detail-foot, .meta, .modal-head, .entry-title, .entry-impact, .brand-block {
   display: flex; align-items: center;
 }
 .row, .bar .shell, .heading, .detail-head, .detail-foot, .modal-head, footer { justify-content: space-between; gap: 14px }
@@ -123,6 +123,8 @@ nav button[aria-current]::after { content: ''; height: 3px; position: absolute; 
   box-shadow: 0 3px 7px #0f254309;
 }
 .overview strong { font-weight: 620; font-size: 15px }
+.overview, .pending-preview, .tile-reach { font-variant-numeric: tabular-nums }
+.projected, .projection-line { color: #ffd38d }
 .reach strong, .reach p { display: flex; gap: 8px; align-items: center }
 .reach strong svg { color: #aabce3 }
 .reach div { display: flex; gap: 12px; align-items: baseline; margin: 8px 0 10px }
@@ -134,7 +136,7 @@ nav button[aria-current]::after { content: ''; height: 3px; position: absolute; 
   display: grid; position: relative; grid-template-columns: repeat(20, 1fr); gap: clamp(3px, .35vw, 5px);
   --base: #344462; --one: #5483ff; --many: #48dcc5;
 }
-.squares > :is(button, span) { aspect-ratio: 1; border-radius: 3px; background: var(--base); min-width: 0 }
+.squares > :is(button, span) { aspect-ratio: 1; border-radius: 3px; background: var(--base); min-width: 0; transition: background-color .09s }
 .squares .one, .legend .one { background: #5483ff }
 .squares .many, .legend .many { background: #48dcc5 }
 .squares button:hover, .squares button:focus-visible { outline: 2px solid white; outline-offset: 0 }
@@ -152,8 +154,14 @@ nav button[aria-current]::after { content: ''; height: 3px; position: absolute; 
   content: ''; position: absolute; inset: 4px; background: #111e3a;
   border: 2px solid #52e4cc; border-radius: 50%;
 }
-.plot button:last-of-type::before, .plot button:hover::before, .plot button:focus-visible::before { background: #52e4cc; box-shadow: 0 0 0 4px #52e4cc33 }
-.axis { color: #adbfdd; font-size: 12px; font-weight: 550 }
+.plot button:hover::before, .plot button:focus-visible::before { background: #52e4cc; box-shadow: 0 0 0 4px #52e4cc33 }
+.endpoint {
+  position: absolute; right: 0; transform: translate(50%, -50%); border-radius: 50%;
+  width: 8px; height: 8px; background: #52e4cc; box-shadow: 0 0 0 4px #52e4cc33; pointer-events: none;
+}
+.endpoint.projected { background: currentColor; box-shadow: 0 0 0 4px #ffd38d26 }
+.axis { display: grid; grid-template-columns: 1fr auto auto; gap: 13px; color: #adbfdd; font-size: 12px; font-weight: 550 }
+.axis span:last-child { min-width: 46px; text-align: right }
 .tooltip {
   position: absolute; left: 50%; bottom: calc(100% + 9px); transform: translateX(-50%);
   pointer-events: none; border-radius: 8px; padding: 6px 10px; color: white; background: #060f25;
@@ -183,6 +191,7 @@ input::placeholder { color: #727f96 }
 .choice-title strong, .choice-title small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
 .choice-title strong { font-size: 15px; font-weight: 680; letter-spacing: -.012em }
 .choice-title small { font-size: 13px; margin-top: 3px }
+.draft-target { color: #8c5300; font-variant-numeric: tabular-nums }
 .sep { margin: 0 6px }
 .glyph {
   display: inline-grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px;
@@ -253,19 +262,26 @@ input[type=range] { padding: 0; margin: 9px 0 13px; accent-color: var(--blue); w
 .tile input:focus-visible + .check { outline: 3px solid #75aaff; outline-offset: 3px }
 .tile:has(input:disabled) { cursor: default }
 .tile code { font-weight: 550 }
+.tile .tile-id { color: var(--muted); font-size: 11px; font-weight: 450 }
 .tile small { margin-top: 2px; font-size: 13px }
-.tile .tile-id, .meta code { font-size: 12px; color: #536280; letter-spacing: -.01em; font-weight: 450; background: #f1f4f9; padding: 3px 6px; border-radius: 5px }
-.tile-id { margin-left: auto; max-width: 28%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
-.matched, .pending-preview { background: #f5f8fe; border-radius: 9px; color: #536582; padding: 12px 15px; gap: 15px; flex-wrap: wrap; font-size: 13px }
-.matched b { color: #294b9a }
-.matched span { border-left: 1px solid #d4ddf1; padding-left: 15px }
+.meta code { font-size: 12px; color: #536280; letter-spacing: -.01em; font-weight: 450; background: #f1f4f9; padding: 3px 6px; border-radius: 5px }
+.tile-reach { text-align: right; min-width: 54px; margin-left: auto; font-size: 12px; color: var(--muted) }
+.tile-reach b { display: block; font-size: 14px; color: var(--ink) }
 .detail-foot { border-top: 1px solid var(--line); margin-top: 20px; padding: 16px 0; flex-wrap: wrap }
 .meta { gap: 12px; flex-wrap: wrap }
 .meta .link { font-size: 13px }
 footer { color: var(--muted); font-size: 13px; margin: 18px 0 48px }
 
-.pending-preview { display: grid; grid-template-columns: minmax(160px, 34%) 1fr; align-items: center; gap: 28px; padding: 18px 20px }
+.pending-preview {
+  background: #f5f8fe; border-radius: 9px; color: #536582; font-size: 13px; display: grid;
+  grid-template-columns: minmax(160px, 34%) 1fr; align-items: center; gap: 28px; padding: 15px 18px;
+}
+.rollout-impact .warn { margin-top: 10px }
+.updating { margin-left: 8px; color: var(--muted); font-size: 12px; animation: show-update .15s step-end }
+@keyframes show-update { from { visibility: hidden } to { visibility: visible } }
 .pending-preview > div { min-width: 0 }
+.pending-preview .delta { column-gap: 9px }
+.pending-preview .delta span { gap: 4px }
 .pending-preview strong { display: block; margin: 4px 0 12px; color: var(--ink); font-size: 18px; letter-spacing: -.025em }
 .pending-preview strong svg { margin: 0 3px }
 .prospect .value b { color: var(--ink); font-size: 18px }
@@ -422,6 +438,12 @@ details > :not(summary) { margin-top: 8px }
   .detail-head, .detail-foot { flex-wrap: wrap }
   .title-block { flex-basis: 215px }
   .pending-preview { gap: 14px }
+  .pending-preview .delta { font-size: 12px }
+}
+@media (min-width: 851px) and (max-width: 910px) {
+  .pending-preview { padding-inline: 12px; gap: 10px }
+  .pending-preview .delta { column-gap: 6px }
+  .detail-foot .actions { width: 100% }
 }
 @media (max-width: 850px) {
   .bar .shell { height: auto; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding-top: 13px }
@@ -494,8 +516,6 @@ details > :not(summary) { margin-top: 8px }
   .detail-head .icon.bordered { width: 36px; height: 36px }
   .settings { grid-template-columns: minmax(0, 1fr); padding: 18px 0; gap: 22px }
   .presets button { padding-block: 8px }
-  .matched { flex-direction: column; align-items: start; gap: 3px }
-  .matched span { border: none; padding: 0 }
   .pending-preview { grid-template-columns: 1fr; gap: 12px }
   .prospect .squares { max-width: 230px }
   .detail-foot .actions { width: 100% }
@@ -546,8 +566,26 @@ details > :not(summary) { margin-top: 8px }
   .choice-title strong { font-size: 13px }
   .choice-title small { font-size: 12px }
   .editor { padding-inline: 13px }
+  .pending-preview { padding-inline: 11px }
+  .pending-preview .delta { column-gap: 7px }
   .filters { padding: 10px }
   .detail-head .btn { font-size: 12px; padding-inline: 7px }
+}
+/* Leave room for comma-separated counts so crossing 10,000 doesn't move
+   the slider or the action buttons beneath it. */
+@media (max-width: 1160px) {
+  .large-audience .reach b { font-size: clamp(32px, 4vw, 46px) }
+  .large-audience .reach div span { font-size: 16px }
+  .large-audience .legend span { display: grid; grid-template-columns: auto 1fr; gap: 2px 5px }
+  .large-audience .legend b { grid-column: 2 }
+}
+@media (max-width: 480px) {
+  .large-audience .reach { grid-template-columns: 1fr }
+  .large-audience .reach div { grid-column: 1; grid-row: 2 }
+}
+@media (max-width: 440px), (min-width: 851px) and (max-width: 1020px) {
+  .large-audience .pending-preview strong { font-size: 16px }
+  .large-audience .pending-preview .delta { min-height: calc(2.8em + 8px); align-content: start }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }

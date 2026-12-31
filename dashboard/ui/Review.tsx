@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowRight, Check, TriangleAlert } from 'lucide-react'
 import { Problem } from '../model.ts'
@@ -6,21 +6,18 @@ import type { AudiencePreview, Board, Client, Edit, Plan, Preview, Rollout, Writ
 import { accounts, Badge, count, Delta, Details, message, Modal, verbs } from './shared'
 import { AccountLookup } from './Account'
 
-export function usePreview(client: Client, board: Board, edit: Edit | undefined, delay = 0) {
+function usePreview(client: Client, board: Board, edit: Edit) {
   const [result, setResult] = useState<{ edit: Edit, version: string, data?: Preview, error?: string }>()
   useEffect(() => {
-    if (!edit) return
     let current = true
     const expected = board.version
-    const timer = setTimeout(() => {
-      client.request({ kind: 'preview', edit, expected }).then(data => {
-        if (current) setResult({ edit, version: expected, data })
-      }, error => {
-        if (current) setResult({ edit, version: expected, error: message(error) })
-      })
-    }, delay)
-    return () => { current = false; clearTimeout(timer) }
-  }, [client, board.version, edit, delay])
+    client.request({ kind: 'preview', edit, expected }).then(data => {
+      if (current) setResult({ edit, version: expected, data })
+    }, error => {
+      if (current) setResult({ edit, version: expected, error: message(error) })
+    })
+    return () => { current = false }
+  }, [client, board.version, edit])
   return result?.edit === edit && result?.version === board.version ? result : undefined
 }
 
@@ -66,6 +63,12 @@ function Approval({ board, client, edit, close, applied, reload, initialReason =
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [stale, setStale] = useState(false)
+  // Background refresh can end the operator session during a write.
+  const active = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   async function submit() {
     if (!edit || busy || !reason.trim() || stale) return
     const write = pending ?? { edit, reason, operation, expected: board.version }
@@ -73,7 +76,8 @@ function Approval({ board, client, edit, close, applied, reload, initialReason =
     setBusy(true)
     setPending(write)
     try {
-      applied(await client.request({ kind: 'write', write }))
+      const next = await client.request({ kind: 'write', write })
+      if (active.current) applied(next)
     } catch (e) {
       if (e instanceof Problem && e.status < 500) {
         setStale(e.status === 409)

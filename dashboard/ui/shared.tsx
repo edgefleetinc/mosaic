@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Bandage, Check, Copy as CopyIcon, FlaskConical, Rocket, X } from 'lucide-react'
-import type { Edit, History, Impact, Plan, Status, Tile } from '../model.ts'
+import type { Board, Edit, History, Impact, Plan, Status, Tile } from '../model.ts'
 import { Problem } from '../model.ts'
 
 export const guide = 'https://github.com/edgefleetinc/mosaic/tree/main/dashboard'
@@ -13,6 +13,11 @@ export const accounts = (n: number) => count(n) + (n === 1 ? ' account' : ' acco
 export const version = (entry?: History) => 'v' + (entry?.revision ?? 0)
 export const when = (entry: History) => new Date(entry.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 export const message = (error: unknown) => error instanceof Problem ? error.message : 'Couldn’t reach this workspace. Try again.'
+export const sameWorkspace = (a: Board, b: Board) => a === b || (
+  a.actor === b.actor && a.writable === b.writable && a.signal === b.signal &&
+  !!a.coverage.samples === !!b.coverage.samples && a.catalog.project === b.catalog.project &&
+  a.catalog.environment === b.catalog.environment && a.catalog.release === b.catalog.release
+)
 export const matchesTile = (tile: Tile, needle: string) =>
   [tile.name, tile.id, tile.revision, tile.effect].some(value => value.toLowerCase().includes(needle))
 export function target(plan: Plan) {

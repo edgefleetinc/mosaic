@@ -247,6 +247,91 @@ async function confirm(page, label, note, next) {
   await version(page, next)
 }
 
+async function livePreview() {
+  const page = await sandbox()
+  const other = await page.context().newPage()
+  observe(other, base)
+  await other.goto(url)
+  await version(other, 7)
+  await other.getByLabel('Search rollouts').fill('Last file')
+  const otherGrid = await other.locator('.matrix .squares').elementHandle()
+  const otherSlider = await other.getByRole('slider').elementHandle()
+  const graph = await page.locator('.plot svg').elementHandle()
+  const slider = page.getByRole('slider')
+  await slider.focus()
+  await see(editor(page), /120 calls/)
+
+  // Dispatch inputs without waiting for a timer, network round trip or
+  // pointer-up. A blank intermediate render or replaced node must fail.
+  const frames = await slider.evaluate(async el => {
+    const get = css => document.querySelector(css)
+    const controls = [el, get('.plot svg'), get('.projection-line'), get('.matrix button'),
+      get('.prospect button'), get('.signal-summary')]
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    const sample = []
+    for (const percent of [1, 25, 50, 100, 10, 50]) {
+      set.call(el, String(percent))
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      await Promise.resolve()
+      sample.push({
+        mounted: controls.every(node => node.isConnected) && document.activeElement === el,
+        matched: get('.prospect b').textContent, reach: get('.reach b').textContent,
+        multiple: document.querySelectorAll('.matrix .squares .many').length,
+        path: get('.projection-line').getAttribute('d'),
+        y: get('.detail-foot').getBoundingClientRect().top,
+        revisions: document.querySelectorAll('.plot button').length,
+      })
+    }
+    return sample
+  })
+  assert.ok(frames.every(frame => frame.mounted && frame.revisions === 7))
+  assert.deepEqual(frames.map(frame => frame.matched), ['2', '24', '53', '100', '10', '53'])
+  assert.deepEqual(frames.map(frame => frame.reach), ['57', '64', '78', '100', '61', '78'])
+  assert.deepEqual(frames.map(frame => frame.multiple), [2, 17, 32, 57, 6, 32])
+  assert.equal(new Set(frames.map(f => f.path)).size, 5)
+  assert.equal(new Set(frames.map(f => f.y)).size, 1)
+  await see(page.locator('.axis'), 'Preview')
+  await see(page.locator('.draft-target'), '→ 50%')
+  await checkbox(page, 'loadExtensions()').check()
+  await see(editor(page), '30 changed')
+  assert.deepEqual(await page.locator('.tile-reach b').allTextContents(), ['53', '78'])
+  await page.locator('.matrix button').first().click()
+  await see(dialog(page), 'Proposed')
+  await click(dialog(page), 'Close')
+  await click(page, 'Discard')
+  assert.equal(await page.locator('.reach b').innerText(), '61')
+  await see(page.locator('.axis'), 'Now')
+  await version(other, 7)
+  await click(other, 'Export plan')
+  const snapshot = await other.getByLabel('Plan JSON').inputValue()
+  assert.equal(JSON.parse(snapshot).rule.percent, 10)
+  await click(page, '50%')
+  await click(page, 'Review changes')
+  await confirm(page, 'Publish changes', 'Check cross-tab delivery', 8)
+  await version(other, 8)
+  assert.equal(await other.getByLabel('Plan JSON').inputValue(), snapshot)
+  const exported = other.waitForEvent('download')
+  await click(other, 'Download')
+  assert.equal(await readFile(await (await exported).path(), 'utf8'), snapshot)
+  await click(other, 'Close')
+  assert.equal(await other.locator('.reach b').innerText(), '78')
+  assert.equal(await other.getByLabel('Search rollouts').inputValue(), 'Last file')
+  assert.equal(await otherSlider.evaluate(el => el.isConnected && el.value), '50')
+  assert.ok(await otherGrid.evaluate(el => el.isConnected))
+  assert.ok(await graph.evaluate(el => el.isConnected))
+  await click(other, '25%')
+  await click(page, 'Pause')
+  await confirm(page, 'Pause', 'Protect the draft', 9)
+  await see(other, /This workspace changed/)
+  await version(other, 8)
+  assert.equal(await other.getByRole('slider').inputValue(), '25')
+  await click(other, 'Discard')
+  await version(other, 9)
+  await see(editor(other), 'paused')
+  await page.context().close()
+  console.log('Verified same-render reach, stable chart nodes, discard, cross-tab changes and draft protection')
+}
+
 async function accounts() {
   const page = await sandbox()
   const other = await page.context().newPage()
@@ -432,6 +517,7 @@ async function lifecycle() {
   await click(page, 'Archive')
   await confirm(page, 'Archive', 'Retire combined launch', 12)
   await see(editor(page), 'archived')
+  assert.ok(await button(page, 'Export plan').isEnabled())
   await click(page, 'Restore')
   await confirm(page, 'Roll back to v7', 'Restore the draft', 13)
   await see(editor(page), 'draft')
@@ -449,6 +535,18 @@ async function plansAndSignal() {
   const page = await sandbox(1440)
   await click(page, 'New rollout')
   await page.getByLabel('Rollout name').fill('Extension test')
+  await click(page, '100%')
+  await see(page.locator('.prospect b'), '100')
+  const duringKeyChange = await page.getByLabel('Assignment key').evaluate(async input => {
+    const grid = document.querySelector('.prospect .squares')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'another-key')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    return [grid.isConnected, document.querySelector('.prospect b').textContent,
+      document.querySelector('.reach b').textContent, document.querySelector('.detail-foot .primary').disabled]
+  })
+  assert.deepEqual(duringKeyChange, [true, '100', '100', true])
+  await button(page, 'Review rollout').and(page.locator(':enabled')).waitFor()
   await click(page, 'Import')
   const json = page.getByLabel('Plan JSON')
   await json.fill('{"rule":{"kind":"user","subject":"user_290"},"allowed":["missing"]}')
@@ -679,7 +777,8 @@ async function localSample() {
 async function configured() {
   const dir = await mkdtemp(join(tmpdir(), 'mosaic-dashboard-'))
   let server
-  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const context = await browser.newContext({ reducedMotion: 'reduce' })
+  const page = await context.newPage()
   try {
     const { env, file, issue, config } = await dashboardFixture(dir)
     // Exercise deployment names longer than the friendly sample labels.
@@ -692,7 +791,7 @@ async function configured() {
     await writeFile(join(dir, config.catalog), JSON.stringify(catalog))
     server = await start(file, 0, env)
     const { url } = server
-    observe(page, url, true)
+    observe(page, url, true, [503])
     const response = await page.goto(url + '/')
     assert.equal(page.url(), url + '/dashboard/')
     assert.match(response.headers()['cache-control'], /private, no-store/)
@@ -712,6 +811,57 @@ async function configured() {
       document.querySelector('.bar .tools').getBoundingClientRect().left))
     await version(page, 0)
     await click(page, 'Create rollout')
+    await page.getByLabel('Rollout name').fill('Private canary')
+    await click(page, '100%')
+    await see(editor(page).locator('.prospect b'), '2')
+    assert.equal(await page.locator('.prospect button, .matrix button').count(), 0)
+    const grid = await page.locator('.prospect .squares').elementHandle()
+    const plot = await page.locator('.projection-line').elementHandle()
+    const release = Promise.withResolvers()
+    const requests = []
+    const delayPreview = async route => {
+      const query = route.request().postDataJSON()
+      if (query.kind !== 'preview') return route.continue()
+      requests.push(query.edit.draft.plan.rule.percent)
+      const response = await route.fetch()
+      const data = await response.json()
+      assert.ok(!data.coverage.samples && !data.matches && !data.changes)
+      await release.promise
+      await route.fulfill({ response })
+    }
+    await page.route('**/operator', delayPreview)
+    try {
+      const sent = page.waitForRequest(r => r.url().endsWith('/operator') && r.postDataJSON().kind === 'preview')
+      await click(page, '25%')
+      await sent
+      await click(page, '50%')
+      await page.getByRole('slider').press('Home')
+      assert.equal(await page.getByRole('slider').inputValue(), '0')
+      assert.ok(await button(page, 'Review rollout').isDisabled())
+      assert.ok(await button(page, 'Compare an account').isDisabled())
+      assert.ok(await grid.evaluate(el => el.isConnected))
+      assert.ok(await plot.evaluate(el => el.isConnected))
+      assert.equal(await page.locator('.reach b').innerText(), '2')
+      release.resolve()
+      await button(page, 'Review rollout').and(page.locator(':enabled')).waitFor()
+      assert.equal(await page.locator('.reach b').innerText(), '0')
+      assert.deepEqual(requests, [25, 0])
+      await version(page, 0)
+    } finally {
+      release.resolve()
+      await page.unroute('**/operator', delayPreview)
+    }
+    await page.route('**/operator', route => route.fulfill({
+      status: 503, json: { error: 'Temporarily unavailable' },
+    }), { times: 1 })
+    await click(page, '100%')
+    await see(editor(page), 'Retry preview')
+    await see(page.locator('.axis'), 'Preview')
+    assert.equal(await page.locator('.reach b').innerText(), '0')
+    assert.ok(await button(page, 'Review rollout').isDisabled())
+    await click(page, 'Retry preview')
+    await button(page, 'Review rollout').and(page.locator(':enabled')).waitFor()
+    assert.equal(await page.locator('.reach b').innerText(), '2')
     await click(page, 'Hotfix')
     await page.getByLabel('Rollout name').fill('Recover a single account')
     await see(editor(page), 'Enter an account ID to preview the hotfix.')
@@ -720,6 +870,30 @@ async function configured() {
     page.once('dialog', event => event.dismiss())
     await click(session(page), 'Sign out')
     assert.equal(await page.getByLabel('Rollout name').inputValue(), 'Recover a single account')
+    await page.getByLabel('Verified JWT subject').fill('user_290')
+    await see(editor(page).locator('.prospect b'), '1')
+    // Clearing the form ends the previous preview. A new subject must
+    // never inherit that answer while its own request is still in flight.
+    await page.getByLabel('Verified JWT subject').clear()
+    const resume = Promise.withResolvers()
+    const checkSubject = async route => {
+      if (route.request().postDataJSON().kind !== 'preview') return route.continue()
+      await resume.promise
+      await route.continue()
+    }
+    await page.route('**/operator', checkSubject)
+    try {
+      const sent = page.waitForRequest(r => r.url().endsWith('/operator') && r.postDataJSON().kind === 'preview')
+      await page.getByLabel('Verified JWT subject').fill('user_118')
+      await sent
+      await see(page.locator('.axis'), 'Now')
+      assert.equal(await page.locator('.reach b').innerText(), '0')
+      assert.ok(await button(page, 'Review rollout').isDisabled())
+    } finally {
+      resume.resolve()
+    }
+    await button(page, 'Review rollout').and(page.locator(':enabled')).waitFor()
+    await page.unroute('**/operator', checkSubject)
     await page.getByLabel('Verified JWT subject').fill('user_290')
     await page.getByLabel('Search overrides').fill('tile_62')
     assert.equal(await editor(page).getByRole('checkbox').count(), 1)
@@ -736,7 +910,29 @@ async function configured() {
     await click(page, 'Review rollout')
     await reason(page).waitFor()
     await layout(page)
-    await confirm(page, 'Publish changes', 'Confirmed support case', 1)
+    // The second tab's manual refresh has already read v0 when the first
+    // one publishes v1. It must catch up without waiting for the poll.
+    const viewer = await context.newPage()
+    observe(viewer, url, true)
+    await viewer.goto(url + '/dashboard/')
+    await viewer.getByLabel('Operator or viewer token').fill(env.MOSAIC_VIEWER)
+    await click(viewer, 'Sign in')
+    await version(viewer, 0)
+    const snapshot = Promise.withResolvers()
+    const deliver = Promise.withResolvers()
+    await viewer.route('**/operator', async route => {
+      const response = await route.fetch()
+      snapshot.resolve()
+      await deliver.promise
+      await route.fulfill({ response })
+    }, { times: 1 })
+    try {
+      await click(viewer, 'Refresh workspace')
+      await snapshot.promise
+      await confirm(page, 'Publish changes', 'Confirmed support case', 1)
+    } finally { deliver.resolve() }
+    await version(viewer, 1)
+    await viewer.close()
     assert.equal(await page.locator('.reach b').innerText(), '1')
     assert.equal(await page.locator('.matrix button').count(), 0)
     assert.equal(await button(page, 'Reset sandbox').count(), 0)
@@ -814,8 +1010,154 @@ async function configured() {
     assert.ok(await page.evaluate(async () =>
       !localStorage.length && !sessionStorage.length && !(await indexedDB.databases()).length))
     await layout(page)
+    // Revocation can arrive from a background read while a confirmed
+    // write response is still travelling back to this browser.
+    await click(page, 'Resume')
+    await reason(page).fill('Check session expiry during a write')
+    const written = Promise.withResolvers()
+    const respond = Promise.withResolvers()
+    await page.route('**/operator', async route => {
+      const { kind } = route.request().postDataJSON()
+      if (kind === 'read') return route.fulfill({ status: 401, json: { error: 'Session expired' } })
+      if (kind !== 'write') return route.continue()
+      const response = await route.fetch()
+      written.resolve()
+      await respond.promise
+      await route.fulfill({ response })
+    })
+    const late = page.waitForResponse(r => r.url().endsWith('/operator') && r.request().postDataJSON().kind === 'write')
+    try {
+      await click(dialog(page), 'Resume')
+      await written.promise
+      await page.evaluate(() => {
+        const update = new BroadcastChannel('mosaic-operator')
+        update.postMessage('updated')
+        update.close()
+      })
+      await see(page, 'Open dashboard')
+    } finally { respond.resolve() }
+    await (await late).finished()
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    assert.equal(await page.getByRole('navigation').count(), 0)
+    await see(page, 'Open dashboard')
     console.log('Verified operator and viewer permissions, JWT selection, audience review, pause and account isolation')
   } finally {
+    await context.close()
+    await server?.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+async function operator(url, token, body) {
+  const response = await fetch(url + '/operator', {
+    method: 'POST', headers: { 'X-Mosaic-Client': 'dashboard', 'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token }, body: JSON.stringify(body),
+  })
+  assert.equal(response.status, 200)
+  return response.json()
+}
+
+async function savedPreview() {
+  const dir = await mkdtemp(join(tmpdir(), 'mosaic-dashboard-preview-'))
+  const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })
+  const deliver = Promise.withResolvers()
+  let server
+  try {
+    const { file, config, env } = await dashboardFixture(dir)
+    const subjects = Array.from({ length: 12_500 }, (_, i) => 'account_' + i)
+    await writeFile(join(dir, config.subjects), JSON.stringify(subjects))
+    server = await start(file, 0, env)
+    const post = body => operator(server.url, env.MOSAIC_ADMIN, body)
+    const initial = await post({ kind: 'read' })
+    const live = await post({ kind: 'write', write: {
+      expected: initial.version, operation: crypto.randomUUID(), reason: 'Start a canary',
+      edit: { id: 'pilot', action: 'publish', draft: { name: 'Startup pilot',
+        plan: { rule: { kind: 'canary', key: 'pilot', percent: 10 }, allowed: ['t_17'] } } },
+    } })
+    observe(page, server.url, true, [409])
+    await page.clock.install()
+    await page.goto(server.url + '/dashboard/')
+    await page.getByLabel('Operator or viewer token').fill(env.MOSAIC_ADMIN)
+    await click(page, 'Sign in')
+    await see(page.locator('.prospect'), live.coverage.reach.toLocaleString('en-US'))
+    const positions = () => page.evaluate(async () => {
+      await document.fonts.ready
+      return ['#percent', '.detail-foot'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().top + scrollY))
+    })
+    const before = await positions()
+    await click(page, '100%')
+    await see(page.locator('.prospect'), '12,500')
+    assert.deepEqual(await positions(), before)
+    await layout(page)
+    await click(page, 'Discard')
+    await click(page, 'Pause')
+    await confirm(page, 'Pause', 'Hold the pilot', 2)
+    const resume = button(page, 'Resume')
+    await resume.and(page.locator(':enabled')).waitFor()
+    const grid = await page.locator('.prospect .squares').elementHandle()
+    const reach = () => page.locator('.prospect b').innerText()
+    const filled = () => page.locator('.prospect .squares .one').count()
+    const count = await reach()
+    const squares = await filled()
+    assert.ok(squares > 0)
+    await click(page, '100%')
+    await see(page.locator('.prospect'), '12,500')
+    const held = Promise.withResolvers()
+    const hold = async route => {
+      if (route.request().postDataJSON().kind === 'preview') await held.promise
+      await route.continue()
+    }
+    await page.route('**/operator', hold)
+    try {
+      await click(page, 'Discard')
+      assert.ok(await resume.isDisabled())
+      assert.equal(await reach(), count)
+      assert.equal(await filled(), squares)
+    } finally { held.resolve() }
+    await resume.and(page.locator(':enabled')).waitFor()
+    await page.unroute('**/operator', hold)
+    const pause = await post({ kind: 'read' })
+    const withFix = await post({ kind: 'write', write: {
+      expected: pause.version, operation: crypto.randomUUID(), reason: 'Fix an extension',
+      edit: { id: 'fix', action: 'publish', draft: { name: 'Hotfix',
+        plan: { rule: { kind: 'user', subject: subjects[0] }, allowed: ['t_18'] } } },
+    } })
+    await page.route('**/operator', async route => {
+      if (route.request().postDataJSON().kind === 'preview') await deliver.promise
+      await route.continue()
+    })
+    const pending = page.waitForRequest(r => r.url().endsWith('/operator') && r.postDataJSON().kind === 'preview')
+    await page.clock.fastForward(15_100)
+    await pending
+    await version(page, 3)
+    await see(editor(page), 'If published')
+    assert.equal(await reach(), count)
+    assert.equal(await filled(), squares)
+    assert.ok(await resume.isDisabled())
+    deliver.resolve()
+    await resume.and(page.locator(':enabled')).waitFor()
+    assert.ok(await grid.evaluate(el => el.isConnected))
+    assert.equal(await reach(), count)
+    // A write just after polling may race the next edit. The 409 should
+    // trigger a read immediately without clearing the last preview.
+    await click(page, '100%')
+    await see(page.locator('.prospect b'), '12,500')
+    await post({ kind: 'write', write: {
+      expected: withFix.version, operation: crypto.randomUUID(), reason: 'Pause the unrelated fix',
+      edit: { id: 'fix', action: 'pause' },
+    } })
+    const reread = page.waitForRequest(r => r.url().endsWith('/operator') && r.postDataJSON().kind === 'read')
+    await page.getByRole('slider').press('Home')
+    await reread
+    await see(page.getByRole('alert'), /This workspace changed/)
+    await version(page, 3)
+    assert.equal(await reach(), '12,500')
+    assert.ok(await button(page, 'Review & resume').isDisabled())
+    await click(page, 'Discard')
+    await version(page, 4)
+    console.log('Verified stable five-digit counts and paused rollout previews during a team update')
+  } finally {
+    deliver.resolve()
     await page.close()
     await server?.close()
     await rm(dir, { recursive: true, force: true })
@@ -829,6 +1171,7 @@ try {
     await google()
     await accounts()
     await connectionLoss()
+    await livePreview()
     await lifecycle()
     await plansAndSignal()
     await performance()
@@ -837,6 +1180,7 @@ try {
     await temporarySession()
     await localSample()
     await configured()
+    await savedPreview()
     await connectedSignal()
   }
   assert.deepEqual(errors, [])
@@ -850,19 +1194,25 @@ async function connectedSignal() {
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   let server
   const delayed = Promise.withResolvers()
+  const publication = Promise.withResolvers()
   const started = Promise.withResolvers()
   try {
     const { env, file, config } = await dashboardFixture(dir)
     const token = crypto.randomUUID()
     await writeFile(file, JSON.stringify({ ...config, signal: { org: 'demo', project: 'editor' } }))
     let mode = 'indexed'
+    let calls = 120
     server = await start(file, 0, { ...env, SIGNAL_AUTH_TOKEN: token }, async (url, options) => {
       assert.equal(options.headers.Authorization, 'Bearer ' + token)
       const { searchParams } = new URL(url)
       const hours = Number(searchParams.get('hours'))
       if (hours === 168) { started.resolve(); await delayed.promise }
+      if (mode === 'publishing') await publication.promise
       if (mode === 'denied') return new Response('private-note', { status: 403 })
-      const row = { route: searchParams.get('route'), requests: hours === 168 ? 990 : 120, errors: 2,
+      if (mode === 'limited') return new Response('private-note', { status: 429 })
+      if (mode === 'serverError') return new Response('private-note', { status: 500 })
+      if (mode === 'offline') throw new Error('private-note')
+      const row = { route: searchParams.get('route'), requests: hours === 168 ? 990 : calls, errors: 2,
         p50Ms: 1, p95Ms: 4, p99Ms: 7, recentTraceId: 'abc123', extra: 'private-note' }
       const routes = mode === 'empty' ? [] : [{ ...row, op: 'mosaic.override' }]
       if (mode === 'indexed' || mode === 'mixed') routes.push({ ...row, op: 'mosaic.base', requests: 300, p95Ms: 6 })
@@ -870,25 +1220,37 @@ async function connectedSignal() {
       return Response.json({ project: 'editor', source: mode === 'recent' ? 'recent' : 'indexed',
         hours: mode === 'recent' ? 1 : hours, routes })
     })
-    const post = async body => {
-      const r = await fetch(server.url + '/operator', {
-        method: 'POST', headers: { 'X-Mosaic-Client': 'dashboard', 'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + env.MOSAIC_ADMIN }, body: JSON.stringify(body),
-      })
-      assert.equal(r.status, 200)
-      return r.json()
-    }
+    const post = body => operator(server.url, env.MOSAIC_ADMIN, body)
     const { version } = await post({ kind: 'read' })
-    await post({ kind: 'write', write: { expected: version, operation: crypto.randomUUID(), reason: 'Measure recovery',
+    const live = await post({ kind: 'write', write: { expected: version, operation: crypto.randomUUID(), reason: 'Measure recovery',
       edit: { id: 'trial', action: 'publish', draft: { name: 'Startup canary',
         plan: { rule: { kind: 'canary', key: 'restore-canary', percent: 1 }, allowed: ['t_17'] } } } } })
-    observe(page, server.url, true, [502])
+    observe(page, server.url, true, [502, 503])
+    await page.clock.install()
     await page.goto(server.url + '/dashboard/')
     await page.getByLabel('Operator or viewer token').fill(env.MOSAIC_VIEWER)
     await click(page, 'Sign in')
     await click(page, /View performance/)
     const detail = page.getByRole('region', { name: 'Performance details' })
     await see(detail, '−2 ms')
+    const chart = await detail.getByRole('table').elementHandle()
+    const controls = await page.getByLabel('Published revision').elementHandle()
+    calls = 243
+    await page.clock.fastForward(30_100)
+    await see(detail, '243')
+    assert.ok(await chart.evaluate(table => table.isConnected))
+    assert.ok(await controls.evaluate(select => select.isConnected))
+    for (const failure of ['limited', 'serverError', 'offline']) {
+      mode = failure
+      await page.clock.fastForward(30_100)
+      await see(detail, /Showing the last reading/)
+      await see(detail, '243')
+      assert.ok(await chart.evaluate(table => table.isConnected))
+      mode = 'indexed'
+      await page.clock.fastForward(30_100)
+      await detail.getByRole('alert').waitFor({ state: 'detached' })
+      assert.ok(await chart.evaluate(table => table.isConnected))
+    }
     await click(page, 'Integration')
     await see(dialog(page), /X-Mosaic-Performance: 1/)
     await see(dialog(page), /signalPerformance.*sampleRate/)
@@ -900,6 +1262,10 @@ async function connectedSignal() {
     assert.equal(await detail.getByRole('link', { name: /Recent trace for/ }).count(), 2)
     await click(page, '7d')
     await started.promise
+    await see(detail, /Updating…/)
+    await see(detail, '243')
+    assert.ok(await chart.evaluate(table => table.isConnected))
+    assert.doesNotMatch(await detail.innerText(), /Reading Signal/)
     await click(page, '30d')
     await see(detail, /Last 30 days/)
     const stale = page.waitForResponse(r => r.url().endsWith('/operator') && r.request().postDataJSON().hours === 168)
@@ -928,12 +1294,59 @@ async function connectedSignal() {
     mode = 'indexed'
     await click(page, 'Try again')
     await see(detail, '−2 ms')
+    const previous = await detail.getByRole('table').elementHandle()
+    const publish = (expected, percent) => post({ kind: 'write', write: {
+      expected, operation: crypto.randomUUID(), reason: 'Another operator',
+      edit: { id: 'trial', action: 'publish', draft: { name: 'Startup canary',
+        plan: { rule: { kind: 'canary', key: 'restore-canary', percent }, allowed: ['t_17'] } } },
+    } })
+    mode = 'publishing'
+    const expanded = await publish(live.version, 50)
+    await page.clock.fastForward(15_100)
+    await see(page.locator('.context'), 'v2')
+    await see(detail, /Showing v1 · restoreTabs/)
+    assert.equal(await page.getByLabel('Published revision').inputValue(), '2')
+    await see(detail, '243')
+    assert.ok(await previous.evaluate(table => table.isConnected))
+    calls = 375
+    mode = 'indexed'
+    publication.resolve()
+    await see(detail, '375')
+    assert.ok(await previous.evaluate(table => table.isConnected))
+    assert.ok(await controls.evaluate(select => select.isConnected))
+    assert.doesNotMatch(await detail.innerText(), /Showing v1/)
+    mode = 'limited'
+    const unrelated = await post({ kind: 'write', write: {
+      expected: expanded.version, operation: crypto.randomUUID(), reason: 'Independent rollout',
+      edit: { id: 'other', action: 'publish', draft: { name: 'Extension trial',
+        plan: { rule: { kind: 'experiment', key: 'another-key' }, allowed: ['t_18'] } } },
+    } })
+    await page.clock.fastForward(15_100)
+    await see(page.locator('.context'), 'v3')
+    await see(detail, /Showing the last reading/)
+    await see(detail, '375')
+    assert.ok(await previous.evaluate(table => table.isConnected))
+    mode = 'denied'
+    await click(page, 'Refresh performance')
+    await see(detail, /Enable performance read access/)
+    assert.equal(await detail.getByRole('table').count(), 0)
+    mode = 'indexed'
+    await click(page, 'Try again')
+    await see(detail, '375')
     await page.setViewportSize({ width: 320, height: 860 })
     await layout(page)
     await click(page, 'View rollout')
     assert.equal(await button(page, 'Pause').count(), 0)
+    const slider = await page.getByRole('slider').elementHandle()
+    await publish(unrelated.version, 100)
+    await page.clock.fastForward(15_100)
+    await see(page.locator('.context'), 'v4')
+    assert.equal(await slider.evaluate(el => el.isConnected && el.value), '100')
+    assert.ok(await page.getByRole('slider').isDisabled())
+    await see(page.locator('.reach'), '2')
     console.log('Verified viewer reports, recent data, empty and denied states, retry and out-of-order Signal reads')
   } finally {
+    publication.resolve()
     delayed.resolve()
     await page.close()
     await server?.close()

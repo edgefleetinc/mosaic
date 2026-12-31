@@ -43,7 +43,7 @@ export type Preview = {
 }
 export type Board = {
   catalog: Catalog, version: string, history: History[], coverage: Coverage, canUpdateAudience: boolean,
-  items: { rollout: Rollout, audience: Audience }[],
+  items: { rollout: Rollout, audience: Audience, matches?: boolean[] }[],
   actor: string, writable: boolean, signal: 'sample' | 'connected' | 'off'
 }
 export type Account = {

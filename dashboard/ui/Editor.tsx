@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Archive, ArrowRight, Bandage, Braces, Check, ChevronRight, Download, FlaskConical,
   History, Pause, Pencil, Play, Rocket, RotateCcw, Save, Search, SlidersHorizontal, Upload,
@@ -10,7 +10,8 @@ import { accounts, Badge, Copy, count, Delta, Details, labels, matchesTile, mess
 import type { OpenReview } from './shared'
 import { ReachPreview } from './Overview'
 import { SignalSummary } from './Performance'
-import { ControlWarning, usePreview } from './Review'
+import { ControlWarning } from './Review'
+import type { Projection } from './useProjection'
 
 export const blank = (type: Plan['rule']['kind'], tile: string): Draft => ({
   name: '', plan: {
@@ -21,11 +22,12 @@ export const blank = (type: Plan['rule']['kind'], tile: string): Draft => ({
   },
 })
 
-export function RolloutList({ board, selected, select, filter, setFilter, search, setSearch }: {
-  board: Board, selected?: string, select: (id: string) => void,
+export function RolloutList({ board, selected, draft, select, filter, setFilter, search, setSearch }: {
+  board: Board, selected?: string, draft?: Draft, select: (id: string) => void,
   filter: Status | 'all', setFilter: (value: Status | 'all') => void, search: string, setSearch: (value: string) => void
 }) {
   const needle = search.trim().toLowerCase()
+  const rule = draft?.plan.rule
   const items = board.items.filter(({ rollout: row }) => {
     if (filter === 'all' ? row.status === 'archived' : row.status !== filter) return false
     const functions = board.catalog.tiles.filter(t => row.plan.allowed.includes(t.id))
@@ -51,7 +53,10 @@ export function RolloutList({ board, selected, select, filter, setFilter, search
         className="choice" onClick={() => select(row.id)}>
         <Strategy plan={row.plan} />
         <span className="choice-title">
-          <strong>{row.name}</strong><small><Details plan={row.plan} /></small>
+          <strong>{row.name}</strong><small><Details plan={row.plan} />
+            {row.id === selected && row.plan.rule.kind === 'canary' && rule?.kind === 'canary' &&
+              rule.percent !== row.plan.rule.percent && <b className="draft-target"> → {rule.percent}%</b>}
+          </small>
         </span>
         <Badge status={row.status} />
       </button>)}
@@ -63,13 +68,14 @@ export function RolloutList({ board, selected, select, filter, setFilter, search
 function PlanFile({ plan, close, load, board }: {
   plan: Plan, close: () => void, load?: (draft: Plan) => void, board: Board
 }) {
-  const value = JSON.stringify(plan, null, 2) + '\n'
-  const [source, change] = useState(load ? '' : value)
+  // Keep displayed, copied and downloaded JSON on one snapshot even
+  // if a background update changes this rollout while Export is open.
+  const [source, change] = useState(() => load ? '' : JSON.stringify(plan, null, 2) + '\n')
   const [error, fail] = useState('')
   function download() {
     const a = document.createElement('a')
     a.download = 'plan.json'
-    a.href = URL.createObjectURL(new Blob([value], { type: 'application/json' }))
+    a.href = URL.createObjectURL(new Blob([source], { type: 'application/json' }))
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
@@ -87,7 +93,7 @@ function PlanFile({ plan, close, load, board }: {
     <small>Hotfix plans contain account IDs. Keep exports private and use only sample IDs in a sandbox.</small>
     <div className="actions">{load
       ? <button className="btn primary" onClick={parse}><Upload />Use plan</button>
-      : <><Copy value={value} label="Copy JSON" /><button className="btn primary" onClick={download}><Download />Download</button></>}
+      : <><Copy value={source} label="Copy JSON" /><button className="btn primary" onClick={download}><Download />Download</button></>}
     </div>
   </Modal>
 }
@@ -137,14 +143,16 @@ function AudienceForm({ plan, update, canChoose, disabled, sample }: {
   </fieldset>
 }
 
-function Overrides({ tiles, plan, disabled, update }: {
+function Overrides({ tiles, plan, disabled, update, reach, projected }: {
+  reach: number[], projected: boolean
   tiles: Tile[], plan: Plan, disabled: boolean, update: (plan: Plan) => void
 }) {
   const [query, search] = useState('')
   const [selectedOnly, filter] = useState(false)
   const large = tiles.length > 6
   const needle = query.trim().toLowerCase()
-  const visible = tiles.filter(tile => (!selectedOnly || plan.allowed.includes(tile.id)) && matchesTile(tile, needle))
+  const visible = tiles.map((tile, i) => ({ ...tile, reach: reach[i] }))
+    .filter(tile => (!selectedOnly || plan.allowed.includes(tile.id)) && matchesTile(tile, needle))
   return <fieldset>
     <legend>Function overrides</legend>
     {large && <div className="override-tools">
@@ -164,22 +172,26 @@ function Overrides({ tiles, plan, disabled, update }: {
           <input type="checkbox" checked={on} disabled={disabled} aria-label={tile.name + '()'} onChange={() => update({ ...plan,
             allowed: tiles.filter(t => t.id === tile.id ? !on : plan.allowed.includes(t.id)).map(t => t.id) })} />
           <span className="check"><Check /></span>
-          <span><code>{tile.name}()</code><small>{tile.effect}</small></span>
-          <code className="tile-id" title={tile.id + ' / ' + tile.revision}>{tile.id}</code>
+          <span><code>{tile.name}()</code> <code className="tile-id">{tile.id}</code><small>{tile.effect}</small></span>
+          <span className="tile-reach" title={tile.id + ' / ' + tile.revision}>
+            <b>{count(tile.reach)}</b>{projected ? ' projected' : ' live'}
+          </span>
         </label>
       })}
     </div>
   </fieldset>
 }
 
-export function Editor({ board, client, row, id, editing, setDraft, discard, review, history, performance, inspect }: {
-  board: Board, client: Client, row?: Board['items'][number], id: string, editing?: Draft,
+export function Editor({ board, client, projection, id, editing, setDraft, discard, review, history, performance, inspect }: {
+  board: Board, client: Client, projection: Projection, id: string, editing?: Draft,
   setDraft: (draft: Draft) => void, discard: () => void, review: OpenReview, history: () => void
-  inspect: (subject: string, edit: Edit) => void, performance: () => void
+  inspect: (subject: string, edit?: Edit) => void, performance: () => void
 }) {
+  const { row, changed, proposed, data, edit, pending, ready, error, retry } = projection
   const current = row?.rollout
   const [rename, setRename] = useState(false)
   const [file, setFile] = useState<'export' | 'import'>()
+  useEffect(() => { if (!editing) setRename(false) }, [board.version])
   const draft = editing ?? current!
   const { name, plan } = draft
   const { rule } = plan
@@ -190,16 +202,8 @@ export function Editor({ board, client, row, id, editing, setDraft, discard, rev
   const archived = current?.status === 'archived'
   const disabled = !board.writable || archived
   const canChoose = !published
-  const changed = !current || current.name !== name || JSON.stringify(current.plan) !== JSON.stringify(plan)
-  const previewing = !archived && (changed || current?.status !== 'live')
-  const edit = useMemo<Edit>(() => ({ id, action: 'publish', draft: { name: name.trim() || 'Preview', plan } }), [id, name, plan])
-  // An unfinished form cannot have a meaningful audience. Keep it local.
-  const incomplete = rule.kind === 'user' && !rule.subject.trim() ? 'Enter an account ID to preview the hotfix.'
-    : rule.kind !== 'user' && !rule.key.trim() ? 'Enter an assignment key to preview the rollout.'
-    : !plan.allowed.length ? 'Select at least one function.' : undefined
-  const result = usePreview(client, board, previewing && !incomplete ? edit : undefined, 110)
-  const ready = !previewing || !!result?.data
-  const audience = previewing ? result?.data?.audience : row?.audience
+  const audience = row?.audience
+  const lookUp = (subject: string) => inspect(subject, proposed ? edit : undefined)
   const writable = !disabled && !!name.trim() && ready
   const update = (plan: Plan) => setDraft({ name, plan })
   const restore = previous && (() => review({ id, action: 'restore', target: previous.revision }))
@@ -217,50 +221,61 @@ export function Editor({ board, client, row, id, editing, setDraft, discard, rev
       <div className="tools">
         {current && <button className="icon bordered" title="Rollout history" aria-label="Rollout history" onClick={history}><History /></button>}
         {!current && <button className="btn" onClick={() => setFile('import')}><Upload />Import</button>}
-        {!changed && board.writable && <>
-          {current?.status === 'live' && <button className="btn" onClick={() => review({ id, action: 'pause' })}><Pause />Pause</button>}
+        {board.writable && <>
+          {current?.status === 'live' && <button className="btn" disabled={changed} onClick={() => review({ id, action: 'pause' })}><Pause />Pause</button>}
           {current && ['draft', 'paused'].includes(current.status) &&
-            <button className="btn" onClick={() => review({ id, action: 'archive' })}><Archive />Archive</button>}
-          {restore && <button className="btn" onClick={restore}><RotateCcw />{archived ? 'Restore' : 'Roll back'}</button>}
+            <button className="btn" disabled={changed} onClick={() => review({ id, action: 'archive' })}><Archive />Archive</button>}
+          {restore && <button className="btn" disabled={changed} onClick={restore}><RotateCcw />{archived ? 'Restore' : 'Roll back'}</button>}
         </>}
       </div>
     </div>
     <div className="settings">
       <AudienceForm plan={plan} update={update} disabled={disabled} canChoose={canChoose} sample={!!board.coverage.samples} />
-      <Overrides tiles={board.catalog.tiles} plan={plan} disabled={disabled} update={update} />
+      <Overrides tiles={board.catalog.tiles} plan={plan} disabled={disabled} update={update}
+        reach={(data?.coverage ?? board.coverage).perTile} projected={!!data} />
     </div>
-    <div aria-live="polite">
-      {previewing ? result?.data ? <div className="pending-preview">
-        <ReachPreview board={board} data={result.data} inspect={subject => inspect(subject, edit)} />
+    {!archived && <div className="rollout-impact" aria-busy={pending}>
+      <div className="pending-preview">
+        <ReachPreview board={board} projection={projection} inspect={lookUp} />
         <div>
-          <span className="caption">If published</span>
-          <strong>{count(board.coverage.reach)} <ArrowRight /> {accounts(result.data.coverage.reach)} with overrides</strong>
-          <Delta impact={result.data.impact} />
-          <button className="link compare-link" onClick={() => inspect(rule.kind === 'user' ? rule.subject : '', edit)}>
-            Compare an account <ArrowRight />
-          </button>
-          <ControlWarning preview={result.data} />
-        </div>
-      </div> : <p className={result?.error ? 'error' : 'muted'}>{incomplete ?? result?.error ?? 'Calculating reach…'}</p> :
-        !archived && audience && <>
-          <div className="matched"><b>{accounts(audience.matched)} {rule.kind === 'experiment' ? 'in B' : 'matched'}</b>
-            {!!audience.overlap && <span>{count(audience.overlap)} also in other rollouts</span>}
-            {rule.kind === 'experiment' && <span>{count(board.coverage.total - audience.matched)} in A</span>}
+          <span className="caption">{data && error ? 'Last preview' :
+            proposed && (!pending || data) ? 'If published' : 'Live assignments'}</span>
+          {pending && <span className="updating">Updating…</span>}
+          <div aria-live="polite">
+            {data ? <>
+              <strong>{count(data.coverage.reach - data.impact.added + data.impact.removed)} <ArrowRight /> {accounts(data.coverage.reach)} total</strong>
+              <Delta impact={data.impact} />
+            </> : error ? <p className="error">{error}</p> : <>
+              <strong>{accounts(audience?.matched ?? 0)} {rule.kind === 'experiment' ? 'in B' : 'matched'}</strong>
+              <div className="delta">{rule.kind === 'experiment' && current?.status === 'live' &&
+                  <span>{count(board.coverage.total - (audience?.matched ?? 0))} in A</span>}
+                <span>{accounts(board.coverage.reach)} across all rollouts</span>
+              </div>
+            </>}
           </div>
-          {!!audience.controlOverrides && <p className="warn">{accounts(audience.controlOverrides)} {rule.kind === 'experiment'
-            ? 'in group A' : 'outside this canary'} receive tested code through another rollout.</p>}
-          {rule.kind === 'user' && !audience.matched && <p className="warn">This account is outside the audience.
-            The hotfix will apply again if it rejoins. Pause the rollout to prevent that.</p>}
-        </>}
-    </div>
-    {publication && !changed && (board.signal === 'off'
+          <button className="link compare-link" disabled={!ready}
+            onClick={() => lookUp(rule.kind === 'user' ? rule.subject : '')}>
+            {proposed ? 'Compare an account' : 'Inspect an account'} <ArrowRight />
+          </button>
+        </div>
+      </div>
+      {retry && <p className="warn" role="alert">{data && error + ' '}
+        <button className="link" onClick={retry}>Retry preview</button>
+      </p>}
+      {proposed && data && <ControlWarning preview={data} />}
+      {!proposed && !!audience?.controlOverrides && <p className="warn">{accounts(audience.controlOverrides)} {rule.kind === 'experiment'
+        ? 'in group A' : 'outside this canary'} receive tested code through another rollout.</p>}
+      {!proposed && rule.kind === 'user' && !audience?.matched && <p className="warn">This account is outside the audience.
+        The hotfix will apply again if it rejoins. Pause the rollout to prevent that.</p>}
+    </div>}
+    {publication && (board.signal === 'off'
       ? <button className="link connect-signal" onClick={performance}>Connect Signal to measure performance <ArrowRight /></button>
       : <SignalSummary board={board} client={client} entry={publication} open={performance} />)}
     <div className="detail-foot">
       <div className="meta">
         {current && <span className="caption">{version(versions[0])}</span>}
         {rule.kind !== 'user' && !canChoose && <code title="Assignment key">{rule.key}</code>}
-        <button className="link" onClick={() => setFile('export')} disabled={!ready || !plan.allowed.length}>
+        <button className="link" onClick={() => setFile('export')} disabled={(!archived && !ready) || !plan.allowed.length}>
           <Braces />Export plan
         </button>
       </div>
@@ -271,7 +286,7 @@ export function Editor({ board, client, row, id, editing, setDraft, discard, rev
         {!changed && current?.status === 'paused'
           ? <button className="btn primary" disabled={!ready} onClick={() => review({ id, action: 'resume' })}><Play />Resume</button>
           : <button className="btn primary" disabled={!writable || (!changed && current?.status === 'live')}
-              onClick={() => review(edit)}>{changed && current?.status === 'paused' ? 'Review & resume' :
+              onClick={() => edit && review(edit)}>{changed && current?.status === 'paused' ? 'Review & resume' :
                 current?.status === 'live' ? 'Review changes' : 'Review rollout'} <ChevronRight /></button>}
       </div>}
     </div>

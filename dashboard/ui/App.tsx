@@ -1,18 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   Activity, ArrowUpRight, Box, Check, CircleAlert, Clock3, CodeXml, Database, LayoutGrid,
   Monitor, Plus, RefreshCw, UserRoundSearch, Users, X,
 } from 'lucide-react'
 import { Problem } from '../model.ts'
-import type { Board, Client, Draft, Edit, Occurrence, Status } from '../model.ts'
+import type { Board, Client, Draft, Edit, Occurrence, Preview, Status } from '../model.ts'
 import { blank, Editor, RolloutList } from './Editor'
 import { ActivityLog, Setup, Signal } from './Inspect'
 import { Inspect } from './Account'
 import { Functions, Overview } from './Overview'
 import { Performance } from './Performance'
 import { AudienceDialog, ReviewDialog } from './Review'
+import { useProjection } from './useProjection'
 import { Session } from './Session'
-import { actions, message, version } from './shared'
+import { actions, message, sameWorkspace, version } from './shared'
 import logo from '../../assets/mosaic.svg'
 import '@fontsource-variable/hanken-grotesk'
 import './dashboard.css'
@@ -20,7 +21,7 @@ import './performance.css'
 
 type Page = keyof typeof pages
 type Overlay = { kind: 'account', subject: string, edit?: Edit } | { kind: 'review', edit: Edit } | { kind: 'setup' | 'audience' }
-type Editing = { id: string, draft: Draft, reason?: string }
+type Editing = { id: string, draft: Draft, reason?: string, previous?: Preview }
 const pages = { Rollouts: LayoutGrid, Functions: CodeXml, Activity: Clock3, Signal: Activity }
 
 export function App({ client, initial, showSignal = false }: { client: Client, initial?: Draft, showSignal?: boolean }) {
@@ -29,6 +30,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
   const [error, setError] = useState('')
   const [waiting, setWaiting] = useState(false)
   const [stale, setStale] = useState(false)
+  const [offline, setOffline] = useState(false)
   const [page, setPage] = useState<Page>(showSignal ? 'Signal' : 'Rollouts')
   const [selected, setSelected] = useState<string>()
   const [status, setStatus] = useState<Status | 'all'>('all')
@@ -41,12 +43,12 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
   const detail = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
   const session = useRef(0)
+  const missedUpdate = useRef(false)
   const currentId = selected ?? board?.items.find(r => r.rollout.status === 'live' && r.rollout.plan.rule.kind === 'canary')?.rollout.id
     ?? board?.items.find(r => r.rollout.status !== 'archived')?.rollout.id
   const id = editing?.id ?? currentId
-  const item = board?.items.find(r => r.rollout.id === id)
-  const dirty = editing && (!item || item.rollout.name !== editing.draft.name ||
-    JSON.stringify(item.rollout.plan) !== JSON.stringify(editing.draft.plan))
+  const projection = useProjection(client, board, page === 'Rollouts' ? id : undefined, editing?.draft, editing?.previous)
+  const { row: item, changed: dirty, conflict } = projection
   const confirmExit = () => !dirty || window.confirm('Discard the changes you haven’t applied?')
 
   async function reload(reset = false) {
@@ -65,6 +67,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
       const next = await client.request({ kind: 'read' })
       if (current !== session.current) return
       setBoard(next)
+      setOffline(false)
       if (!next.items.some(r => r.rollout.id === selected)) setSelected(undefined)
       setLogin(false)
       setModal(undefined)
@@ -86,6 +89,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
 
   function signOut() {
     session.current++
+    missedUpdate.current = false
     client.logout()
     setWaiting(false)
     setBoard(undefined)
@@ -101,12 +105,71 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
     setNotice('')
     setError('')
     setStale(false)
+    setOffline(false)
   }
 
   useEffect(() => {
     if (!client.login) void reload()
-    return client.subscribe?.(() => setStale(true))
   }, [client])
+
+  // A read may finish after a new draft, review, publish or sign-out.
+  // Recheck the visible state at delivery, not just when starting the read.
+  const receive = useEffectEvent((base: Board, next: Board) => {
+    if (board !== base || waiting) return
+    setOffline(false)
+    if (next.version === base.version && sameWorkspace(next, base)) return
+    if (dirty || modal) {
+      setStale(true)
+      return
+    }
+    setBoard(next)
+    setEditing(undefined)
+    setStale(false)
+    if (currentId && next.items.some(r => r.rollout.id === currentId)) setSelected(currentId)
+    else setSelected(undefined)
+  })
+  const failed = useEffectEvent((base: Board, error: unknown) => {
+    if (board !== base || waiting) return
+    if (error instanceof Problem && error.status === 401 && client.login) signOut()
+    else setOffline(true)
+  })
+  const catchUp = stale && !dirty && !modal
+  useEffect(() => {
+    // A write can land between a foreground read and its response. Keep
+    // listening while it runs, then recheck once with the new board.
+    if (waiting) return client.subscribe?.(() => { missedUpdate.current = true })
+    if (!board) return
+    let active = true
+    let reading = false
+    let again = false
+    const sync = async () => {
+      if (reading) { again = true; return }
+      reading = true
+      try {
+        const next = await client.request({ kind: 'read' })
+        if (active && !again) receive(board, next)
+      } catch (error) {
+        if (active && !again) failed(board, error)
+      } finally {
+        reading = false
+        if (active && again) { again = false; void sync() }
+      }
+    }
+    const visible = () => { if (!document.hidden) void sync() }
+    const unsubscribe = client.subscribe?.(sync)
+    const timer = client.mode === 'server' ? setInterval(visible, 15_000) : undefined
+    document.addEventListener('visibilitychange', visible)
+    if (catchUp || conflict || missedUpdate.current) {
+      missedUpdate.current = false
+      void sync()
+    }
+    return () => {
+      active = false
+      unsubscribe?.()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [client, board, waiting, catchUp, conflict])
   useEffect(() => {
     if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
@@ -183,6 +246,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
     } else if (modal?.kind === 'audience') setNotice('Audience updated')
     else return
     setBoard(next)
+    setOffline(false)
     setEditing(undefined)
     setStale(false)
     setError('')
@@ -236,7 +300,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
         </div>
       </div>
     </header>
-    <main className="shell" inert={waiting} aria-busy={waiting}>
+    <main className={coverage.total >= 1000 ? 'shell large-audience' : 'shell'} inert={waiting} aria-busy={waiting}>
       <div className="heading">
         <div>
           <h1>{page}</h1>
@@ -260,19 +324,20 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
           {board.writable && <button className="btn primary" onClick={() => create()}><Plus />New rollout</button>}
         </div>
       </div>
-      {(error || stale) && <div role="alert" className="warn row">
-        <CircleAlert />{error || 'Another tab changed this workspace. Reload before applying changes.'}
+      {(error || stale || offline) && <div role="alert" className="warn row">
+        <CircleAlert />{error || (stale ? 'This workspace changed. Reload before applying changes.'
+          : 'Couldn’t refresh this workspace. Showing the last available data.')}
         <button className="btn" onClick={reloadSafely} disabled={waiting}>Reload</button>
       </div>}
       {page === 'Rollouts' ? <>
-        <Overview board={board} inspect={inspect} history={v => navigate('Activity', undefined, v)} />
+        <Overview board={board} projection={projection} inspect={inspect} history={v => navigate('Activity', undefined, v)} />
         <div className="workspace">
-          <RolloutList board={board} selected={id} select={choose} search={filter} setSearch={setFilter}
+          <RolloutList board={board} selected={id} draft={editing?.draft} select={choose} search={filter} setSearch={setFilter}
             filter={status} setFilter={setStatus} />
           <div className="detail" ref={detail}>
             {id && (editing || item) ?
-              <Editor key={id + board.version} board={board} client={client} id={id} row={item}
-                editing={editing?.draft} setDraft={draft => setEditing({ id, draft, reason: editing?.reason })}
+              <Editor key={id} board={board} client={client} id={id} projection={projection}
+                editing={editing?.draft} setDraft={draft => setEditing({ id, draft, reason: editing?.reason, previous: projection.data })}
                 discard={() => setEditing(undefined)} review={review} history={() => navigate('Activity', id)}
                 performance={() => navigate('Signal')} inspect={inspect} /> :
               <div className="box empty"><LayoutGrid /><h2>No rollouts selected</h2>
@@ -293,7 +358,7 @@ export function App({ client, initial, showSignal = false }: { client: Client, i
         : page === 'Activity'
           ? <ActivityLog board={board} id={scope} focus={revision} select={choose} review={review} clear={() => setScope(undefined)} />
           : <>
-            {board.signal !== 'off' && <Performance key={board.version} board={board} client={client} initial={currentId} select={choose} />}
+            {board.signal !== 'off' && <Performance board={board} client={client} initial={currentId} select={choose} />}
             <Signal board={board} client={client} inspect={inspect} select={choose} create={create} />
           </>}
     </main>

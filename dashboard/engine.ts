@@ -1,4 +1,4 @@
-import { createRollout } from '@edgecode/mosaic/rollout'
+import { createRollout, rolloutBucket } from '@edgecode/mosaic/rollout'
 import type { RolloutRule } from '@edgecode/mosaic/rollout'
 import { check, compatible, identifier, isRollout, Problem, restorable, stale, text } from './model.ts'
 import type { Account, Audience, AudiencePreview, Board, Client, Coverage, Draft, Edit, Entry, Occurrence, Plan,
@@ -48,7 +48,7 @@ export function currentRollouts(entries: Entry[]) {
   return [...rows.values()]
 }
 
-function nextRollout(edit: Edit, entries: Entry[], config: Workspace, eligible: Set<string>): Rollout {
+function nextRollout(edit: Edit, entries: Entry[], config: Pick<Workspace, 'tiles'>, eligible: Set<string>): Rollout {
   const id = identifier(edit?.id, 'rollout ID')
   const versions = entries.filter(e => e.rollout.id === id)
   const current = versions.at(-1)?.rollout
@@ -77,7 +77,7 @@ function nextRollout(edit: Edit, entries: Entry[], config: Workspace, eligible: 
   return { id, name, plan, status: edit.action === 'save' ? 'draft' : 'live' }
 }
 
-function population(config: Workspace, subjects: string[]) {
+function population(config: Pick<Workspace, 'tiles' | 'sample'>, subjects: string[]) {
   const { tiles, sample } = config
   const eligible = new Set(subjects)
   // Up to 64 reviewed tiles. A bit per catalog entry makes grant union and
@@ -109,16 +109,20 @@ function population(config: Workspace, subjects: string[]) {
   }
 
   async function measure(rows: Rollout[]) {
+    const masks = new Map<string, Uint8Array>()
+    for (const row of rows) if (row.status === 'live') masks.set(row.id, await mask(row))
+    return summarize(rows, masks)
+  }
+
+  function summarize(rows: Rollout[], masks: Map<string, Uint8Array>) {
     // Each subject gets the union of matching tile IDs, once per tile, in
     // catalog order. Keep source matches separately to explain overlap.
     const assignments = new BigUint64Array(subjects.length)
     const counts = new Uint8Array(subjects.length)
-    const masks = new Map<string, Uint8Array>()
     for (const row of rows) {
       if (row.status !== 'live') continue
-      const selected = await mask(row)
+      const selected = masks.get(row.id)!
       const grants = grantsFor(row)
-      masks.set(row.id, selected)
       for (let i = 0; i < subjects.length; i++) {
         if (!selected[i]) continue
         counts[i]++
@@ -155,7 +159,7 @@ function population(config: Workspace, subjects: string[]) {
     return { coverage, assignments, masks, audience, newControlOverride }
   }
 
-  async function compare(entries: Entry[], edit: Edit): Promise<Preview> {
+  function proposal(entries: Entry[], edit: Edit) {
     const rollout = nextRollout(edit, entries, config, eligible)
     const { rule } = rollout.plan
     if (rollout.status === 'live' && rule.kind === 'user') {
@@ -164,8 +168,16 @@ function population(config: Workspace, subjects: string[]) {
     const rows = currentRollouts(entries)
     const next = [...rows.filter(row => row.id !== rollout.id), rollout]
     check(next.filter(row => row.status !== 'archived').length <= 64, 'Archive an unused rollout first. This workspace supports 64 open rollouts.')
-    const before = await measure(rows)
-    const after = await measure(next)
+    return { rollout, rows, next }
+  }
+
+  async function compare(entries: Entry[], edit: Edit): Promise<Preview> {
+    const change = proposal(entries, edit)
+    return difference(change, await measure(change.rows), await measure(change.next))
+  }
+
+  function difference({ rollout, rows, next }: ReturnType<typeof proposal>,
+    before: ReturnType<typeof summarize>, after: ReturnType<typeof summarize>): Preview {
     const impact = { added: 0, removed: 0, changed: 0 }
     const changes: Preview['changes'] = []
     for (let i = 0; i < subjects.length; i++) {
@@ -210,7 +222,36 @@ function population(config: Workspace, subjects: string[]) {
     return { subject, grants, experiments }
   }
 
-  return { eligible, compare, inspect, measure }
+  // Only the browser sandbox has individual matches. Compile a key once,
+  // then move the cutoff synchronously in the same render as the slider.
+  async function prepare(board: Board, key?: string) {
+    check(sample, 'Account previews require a synthetic workspace.')
+    const entries = board.history.filter(isRollout).reverse()
+    const masks = new Map<string, Uint8Array>()
+    for (const item of board.items) {
+      if (item.matches) masks.set(item.rollout.id, Uint8Array.from(item.matches, Number))
+    }
+    const before = summarize(currentRollouts(entries), masks)
+    const buckets = key ? await Promise.all(subjects.map(subject => rolloutBucket(key, subject))) : []
+    return (edit: Edit) => {
+      const change = proposal(entries, edit)
+      const { id, plan: { rule } } = change.rollout
+      check(edit.action === 'publish' && (rule.kind === 'user' || rule.key === key), 'Unexpected preview rule.')
+      const matches = rule.kind === 'user'
+        ? Uint8Array.from(subjects, subject => Number(subject === rule.subject))
+        : Uint8Array.from(buckets, bucket => Number(bucket < (rule.kind === 'experiment' ? 50 : rule.percent)))
+      const next = new Map(masks).set(id, matches)
+      return difference(change, before, summarize(change.next, next))
+    }
+  }
+
+  return { eligible, compare, inspect, measure, prepare }
+}
+
+export function prepareSamplePreview(board: Board, key?: string) {
+  const samples = board.coverage.samples
+  check(samples, 'Account previews require a synthetic workspace.')
+  return population({ tiles: board.catalog.tiles, sample: true }, samples.map(s => s.subject)).prepare(board, key)
 }
 
 async function digest(value: unknown) {
@@ -245,10 +286,13 @@ export function createManager(config: Workspace, store: Store, access: Access) {
   async function board(): Promise<Board> {
     const { entries, version, subjects } = await store.read()
     const rows = currentRollouts(entries.filter(isRollout))
-    const { coverage, audience } = await active(subjects).measure(rows)
+    const { coverage, audience, masks } = await active(subjects).measure(rows)
     return {
       catalog, version, actor, writable: access.writable, coverage, canUpdateAudience,
-      items: rows.map(rollout => ({ rollout, audience: audience(rollout) })),
+      items: rows.map(rollout => ({
+        rollout, audience: audience(rollout),
+        ...(sample && masks.has(rollout.id) && { matches: Array.from(masks.get(rollout.id)!, Boolean) }),
+      })),
       history: entries.map(({ operation, fingerprint, version, ...entry }) => entry).reverse(),
       signal: access.signal ? sample ? 'sample' : 'connected' : 'off',
     }

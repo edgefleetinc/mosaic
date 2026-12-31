@@ -16,29 +16,32 @@ function invalid(): never {
   throw new Problem('Signal returned an unexpected result for this rollout. Refresh to try again.', 502)
 }
 
+function unavailable(): never {
+  throw new Problem('Signal is temporarily unavailable. Try again later.', 503)
+}
+
 export function signalReader(workspace: Workspace, org: string, project: string, token: string, send = fetch): SignalSource {
   check([org, project].every(s => typeof s === 'string' && valid.test(s)) && token,
     'Specify the Signal organization, project and a read token.')
   const api = origin + '/api/cli/' + org + '/' + project + '/'
   async function read(path: string, performance = false) {
+    let response: Response
     try {
-      const response = await send(api + path, {
+      response = await send(api + path, {
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
         signal: AbortSignal.timeout(8000), redirect: 'error',
       })
-      if (response.status === 404 && !performance) throw new Problem('Occurrence not found or expired.', 404)
-      if (response.status === 403 && performance) {
-        throw new Problem('Enable performance read access for this Signal project on the server token.', 502)
-      }
-      if (response.status === 429) throw new Problem('Signal is rate limited. Try again later.', 503)
-      if (!response.ok) throw new Error()
-      const data = await response.json()
-      if (data?.project !== project) invalid()
-      return data
-    } catch (error) {
-      if (error instanceof Problem) throw error
-      throw new Problem('Signal is unavailable. Check the project and read permission, then try again.', 502)
+    } catch { unavailable() }
+    if (response.status === 404 && !performance) throw new Problem('Occurrence not found or expired.', 404)
+    if (response.status === 403 && performance) {
+      throw new Problem('Enable performance read access for this Signal project on the server token.', 502)
     }
+    if (response.status === 429) throw new Problem('Signal is rate limited. Try again later.', 503)
+    if (response.status === 408 || response.status >= 500) unavailable()
+    if (!response.ok) throw new Problem('Signal is unavailable. Check the project and read permission, then try again.', 502)
+    const data = await response.json().catch(error => error instanceof SyntaxError ? invalid() : unavailable())
+    if (data?.project !== project) invalid()
+    return data
   }
 
   return {

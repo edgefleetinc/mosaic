@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { ArrowUpRight, Layers, Plus, Search, Users } from 'lucide-react'
-import type { Board, Coverage, History, Preview } from '../model.ts'
+import type { Board, Coverage, Edit, History } from '../model.ts'
 import { accounts, count, Details, matchesTile, Strategy, version, when } from './shared'
+import type { Projection } from './useProjection'
 
 function useGridKeys() {
   const [focus, setFocus] = useState(0)
@@ -19,7 +20,9 @@ function useGridKeys() {
   })
 }
 
-function Squares({ coverage, select }: { coverage: Coverage, select: (id: string) => void }) {
+function Squares({ coverage, select, preview }: {
+  coverage: Coverage, select?: (id: string) => void, preview: boolean
+}) {
   const keys = useGridKeys()
   const [hover, setHover] = useState<number>()
   const { samples } = coverage
@@ -37,98 +40,123 @@ function Squares({ coverage, select }: { coverage: Coverage, select: (id: string
   return <div className="squares" role="group" aria-label="Sample accounts. Use the arrow keys to explore, Enter to inspect.">
     {samples.map(({ subject, count }, i) =>
       <button className={count > 1 ? 'many' : count ? 'one' : ''} key={subject}
-        {...keys(i)} aria-label={'Inspect ' + label(i)}
+        {...keys(i)} aria-label={(preview ? 'Compare ' : 'Inspect ') + label(i)} aria-disabled={!select}
         onFocusCapture={() => setHover(i)} onBlur={() => setHover(undefined)}
         onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(undefined)}
-        onClick={() => select(subject)} />)}
+        onClick={() => select?.(subject)} />)}
     {hover !== undefined && <output className="tooltip">{label(hover)}</output>}
   </div>
 }
 
-function Trend({ history, total, open }: { history: History[], total: number, open: (revision?: number) => void }) {
+function Trend({ history, total, preview, open }: {
+  history: History[], total: number, preview?: number, open: (revision?: number) => void
+}) {
   const entries = history.slice(0, 24).reverse()
   const [point, focus] = useState<number>()
-  const active = point === undefined ? undefined : entries[point]
+  const active = entries.find(e => e.revision === point)
   const first = entries[0]
+  const last = entries.at(-1)
   const start = first ? first.reach - first.impact.added + first.impact.removed : 0
-  const values = [start, ...entries.map(e => e.reach)]
-  const x = (i: number) => i * 300 / (values.length - 1)
-  const maximum = Math.max(total, ...values)
+  // Leave a fixed space after the latest revision. Moving the slider must
+  // never move historical points or create a clickable, unsaved revision.
+  const x = (i: number) => i * 250 / Math.max(entries.length, 1)
+  const maximum = Math.max(total, start, ...entries.map(e => e.reach))
   const y = (v: number) => 64 - 60 * v / maximum
   const path = 'M0 ' + y(start) + entries.map((e, i) => ' H' + x(i + 1) + ' V' + y(e.reach)).join('')
+  const live = last?.reach ?? 0
   return <section className="trend" aria-label="Assigned accounts by workspace revision">
     <div className="row"><strong>Reach by revision</strong>
       <button onClick={() => open()} className="link">Activity <ArrowUpRight /></button>
     </div>
-    {!first ? <p>No revisions yet. Publish a rollout to track reach.</p> : <>
-      <div className="plot">
-        <svg viewBox="0 0 300 66" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1">
-            <stop stopColor="#4ce7cf" stopOpacity=".38" /><stop offset="1" stopColor="#4ce7cf" stopOpacity=".02" />
-          </linearGradient></defs>
-          {[4, 34, 64].map(h => <path key={h} d={'M0 ' + h + ' H300'} stroke="#415070" strokeDasharray="3 4" />)}
-          <path d={path + ' V65 H0 Z'} fill="url(#fade)" />
-          <path d={path} fill="none" stroke="#52e4cc" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-        </svg>
-        {entries.map((entry, i) =>
-          <button key={entry.revision} aria-label={version(entry) + ', ' + accounts(entry.reach) + ', ' +
-            (entry.action === 'audience' ? 'Audience updated' : entry.rollout.name)}
-            style={{ left: x(i + 1) / 3 + '%', top: y(entry.reach) * 100 / 66 + '%' }}
-            onFocus={() => focus(i)} onBlur={() => focus(undefined)}
-            onPointerEnter={() => focus(i)} onPointerLeave={() => focus(undefined)}
-            onClick={() => open(entry.revision)} />)}
-        {active && <output className="tooltip">{version(active)} · {accounts(active.reach)} · {when(active)}</output>}
-      </div>
-      <div className="row axis"><span>v{first.revision - 1}</span><span>{version(entries.at(-1))}</span></div>
-    </>}
+    <div className="plot">
+      <svg viewBox="0 0 300 66" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1">
+          <stop stopColor="#4ce7cf" stopOpacity=".38" /><stop offset="1" stopColor="#4ce7cf" stopOpacity=".02" />
+        </linearGradient></defs>
+        {[4, 34, 64].map(h => <path key={h} d={'M0 ' + h + ' H300'} stroke="#415070" strokeDasharray="3 4" />)}
+        <path d={path + ' H250 V65 H0 Z'} fill="url(#fade)" />
+        <path d={path + ' H250'} fill="none" stroke="#52e4cc" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+        <path className="projection-line" d={'M250 ' + y(live) + ' L300 ' + y(preview ?? live)}
+          stroke={preview === undefined ? '#52e4cc' : 'currentColor'} strokeDasharray={preview === undefined ? undefined : '4 3'}
+          strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {entries.map((entry, i) =>
+        <button key={entry.revision} aria-label={version(entry) + ', ' + accounts(entry.reach) + ', ' +
+          (entry.action === 'audience' ? 'Audience updated' : entry.rollout.name)}
+          style={{ left: x(i + 1) / 3 + '%', top: y(entry.reach) * 100 / 66 + '%' }}
+          onFocus={() => focus(entry.revision)} onBlur={() => focus(undefined)}
+          onPointerEnter={() => focus(entry.revision)} onPointerLeave={() => focus(undefined)}
+          onClick={() => open(entry.revision)} />)}
+      <span className={preview === undefined ? 'endpoint' : 'endpoint projected'} aria-hidden="true"
+        style={{ top: y(preview ?? live) * 100 / 66 + '%' }} />
+      {active && <output className="tooltip">{version(active)} · {accounts(active.reach)} · {when(active)}</output>}
+    </div>
+    <div className="axis">
+      <span>v{first ? first.revision - 1 : 0}</span>
+      <span>{last && version(last)}</span>
+      <span className={preview === undefined ? '' : 'projected'}>{preview === undefined ? 'Now' : 'Preview'}</span>
+    </div>
   </section>
 }
 
-export function Overview({ board, inspect, history }: {
-  board: Board, inspect: (id: string) => void, history: (revision?: number) => void
+export function Overview({ board, projection, inspect, history }: {
+  board: Board, projection: Projection, inspect: (id: string, edit?: Edit) => void, history: (revision?: number) => void
 }) {
-  const { coverage, items } = board
+  const { changed, data, pending, edit, ready } = projection
+  const preview = changed ? data : undefined
+  const coverage = preview?.coverage ?? board.coverage
   const { reach, total, multiple } = coverage
-  const live = items.filter(r => r.rollout.status === 'live').length
-  return <section className="overview" aria-label="Current workspace">
+  const live = board.items.filter(r => r.rollout.status === 'live').length
+  const difference = reach - board.coverage.reach
+  return <section className="overview" aria-label={preview ? 'Workspace preview' : 'Current workspace'}>
     <div className="reach">
-      <strong><Users />Accounts with overrides</strong>
+      <strong><Users />{preview ? <span className="projected">Preview · {difference > 0 ? '+' : difference < 0 ? '−' : ''}{accounts(Math.abs(difference))}</span>
+        : 'Accounts with overrides'}</strong>
       <div><b>{count(reach)}</b> <span>of {count(total)}</span></div>
-      <p><Layers />{live} live {live === 1 ? 'rollout' : 'rollouts'} · {board.catalog.tiles.length} catalog {board.catalog.tiles.length === 1 ? 'function' : 'functions'}</p>
+      <p><Layers />{preview ? count(board.coverage.reach) + ' live · ' + (pending ? 'Updating…' : ready ? 'Unpublished' : 'Last preview')
+        : live + ' live ' + (live === 1 ? 'rollout' : 'rollouts') + ' · ' + board.catalog.tiles.length +
+          ' catalog ' + (board.catalog.tiles.length === 1 ? 'function' : 'functions')}</p>
     </div>
     <div className="matrix">
-      <Squares coverage={coverage} select={inspect} />
+      <Squares coverage={coverage} preview={!!preview}
+        select={preview && !ready ? undefined : subject => inspect(subject, preview ? edit : undefined)} />
       <div className="legend">
         <span><i className="dot one" />Single <b>{count(reach - multiple)}</b></span>
         <span><i className="dot many" />Overlap <b>{count(multiple)}</b></span>
         <span><i className="dot" />Base <b>{count(total - reach)}</b></span>
       </div>
     </div>
-    <Trend history={board.history} total={total} open={history} />
+    <Trend history={board.history} total={total} preview={preview?.coverage.reach} open={history} />
   </section>
 }
 
-export function ReachPreview({ board, data, inspect }: { board: Board, data: Preview, inspect: (subject: string) => void }) {
+export function ReachPreview({ board, projection, inspect }: {
+  board: Board, projection: Projection, inspect: (subject: string) => void
+}) {
   const keys = useGridKeys()
-  const { matched, overlap } = data.audience
-  const total = board.coverage.total
+  const { data, row, proposed, ready } = projection
+  const unavailable = !data && !!projection.error
+  const { matched, overlap } = data?.audience ?? row?.audience ?? { matched: 0, overlap: 0 }
+  const { total, samples } = board.coverage
+  const mask = data?.matches ?? row?.matches
   return <div className="prospect">
     <span className="caption">Rollout reach</span>
-    <div className="value"><b>{count(matched)}</b> of {count(total)}</div>
+    <div className="value"><b>{unavailable ? '—' : count(matched)}</b> of {count(total)}</div>
     <div className="squares" role="group" aria-label="Preview distribution">
       {Array.from({ length: 100 }, (_, i) => {
-        const hit = data.matches?.[i] ?? (i < Math.round(100 * matched / total))
-        const sample = data.coverage.samples?.[i]
-        const change = data.changes?.[i]
-        const color = change && change !== 'same' ? change : hit ? 'one' : ''
+        const hit = mask?.[i] ?? (i < Math.round(100 * matched / total))
+        const sample = samples?.[i]
+        const change = data?.changes?.[i]
+        const color = unavailable ? '' : change && change !== 'same' ? change : hit ? 'one' : ''
+        const label = sample && sample.subject + ' · ' + (change && change !== 'same' ? change : hit ? 'Matched' : 'Outside rollout')
         return sample
-          ? <button key={i} {...keys(i)} title={sample.subject + ' · ' + change}
-              aria-label={'Compare ' + sample.subject + ' · ' + change} className={color}
-              onClick={() => inspect(sample.subject)} />
+          ? <button key={i} {...keys(i)} title={label} aria-disabled={!ready}
+              aria-label={(proposed ? 'Compare ' : 'Inspect ') + label} className={color}
+              onClick={() => { if (ready) inspect(sample.subject) }} />
           : <span key={i} className={color} />
       })}
     </div>
-    <small>{overlap ? accounts(overlap) + ' also in other rollouts.' : 'No overlap with other rollouts.'}</small>
+    <small>{unavailable ? 'Preview unavailable' : count(overlap) + ' in other rollouts'}</small>
   </div>
 }
 

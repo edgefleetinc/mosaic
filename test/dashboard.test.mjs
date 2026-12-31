@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { dashboardFixture } from './dashboard-fixture.mjs'
 import { createRollout } from '@edgecode/mosaic/rollout'
 import { readSelection } from '@edgecode/mosaic/bundled'
-import { createManager, workspace } from '../dashboard/engine.ts'
+import { createManager, prepareSamplePreview, workspace } from '../dashboard/engine.ts'
 import { memoryStore, sample, seededEntries, sampleSignal } from '../dashboard/sample.ts'
 import { openLog } from '../dashboard/server/log.ts'
 import { start } from '../dashboard/server/main.ts'
@@ -33,6 +33,36 @@ async function temp(t) {
   t.after(() => rm(path, { recursive: true, force: true }))
   return path
 }
+
+test('instant sandbox projections agree with the reviewed assignments without writing a revision', async () => {
+  const { request } = createManager(sample, memoryStore(await seededEntries()), operator)
+  const board = await request(read)
+  const before = structuredClone(board)
+  const project = await prepareSamplePreview(board, 'restore-canary')
+  for (const allowed of [['t_17'], ['t_18'], ['t_17', 't_18']]) {
+    for (let percent = 0; percent <= 100; percent++) {
+      const edit = { ...canary(percent, ...allowed), id: 'startup' }
+      assert.deepEqual(project(edit), await request(preview(board, edit)))
+    }
+  }
+  const experiment = { ...canary(1, 't_18'), id: 'experiment' }
+  experiment.draft.plan.rule = { kind: 'experiment', key: 'new-test' }
+  const testSplit = await prepareSamplePreview(board, 'new-test')
+  assert.deepEqual(testSplit(experiment), await request(preview(board, experiment)))
+  assert.throws(() => project(experiment), /Unexpected preview rule/)
+  const fix = await prepareSamplePreview(board)
+  assert.deepEqual(fix(hotfix), await request(preview(board, hotfix)))
+  const unknown = structuredClone(hotfix)
+  unknown.draft.plan.rule.subject = 'not-eligible'
+  assert.throws(() => fix(unknown), /eligible/)
+  assert.deepEqual(board, before)
+  assert.deepEqual(await request(read), before)
+
+  const privateManager = createManager({ ...sample, sample: false }, memoryStore(await seededEntries()), operator)
+  const privateBoard = await privateManager.request(read)
+  assert.ok(privateBoard.items.every(item => !('matches' in item)))
+  assert.throws(() => prepareSamplePreview(privateBoard, 'restore-canary'), /synthetic/)
+})
 
 test('overlapping grants survive pause, rollback only changes its own rollout, and controls stay explainable', async () => {
   const { request, grants } = createManager(sample, memoryStore(), operator)
